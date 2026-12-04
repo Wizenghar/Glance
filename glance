@@ -1,0 +1,1700 @@
+#!/usr/bin/env python3
+"""Glance — ekran overlay'i / on-screen overlay.
+
+Seçilen kaynağın içeriğini ekranın üstünde gösterir.
+Shows the content of the selected source on top of all windows.
+"""
+import glob
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import textwrap
+import threading
+
+TEXT_FILE = os.path.expanduser("~/.cache/glance.txt")
+PID_FILE = os.path.expanduser("~/.cache/glance.pid")
+CONFIG_FILE = os.path.expanduser("~/.config/glance.json")
+CLAUDE_PROJECTS = os.path.expanduser("~/.claude/projects")
+SELF = os.path.abspath(__file__)
+ASSETS = os.path.join(os.path.dirname(os.path.realpath(__file__)), "assets")
+
+DEFAULTS = {
+    "lang": "auto",         # auto | tr | en
+    "pos": "sag-ust",
+    "margin": 20,
+    "font_size": 15,
+    "text_color": "rgb(124,252,154)",
+    "bg_color": "rgb(10,10,15)",
+    "bg_opacity": 40,
+    "source_type": "app",   # app | file | claude | command | terminal
+    "source_file": "",
+    "command": "uptime",
+    "interval": 2,
+    "max_lines": 0,         # 0 = tümü (claude/terminal modunda 0 → 20)
+    "wrap_width": 70,
+    "agent": "auto",        # auto | claude | codex | opencode
+    "terminal_target": "auto",  # auto | "<dbus servisi>|/Sessions/N"
+    "shortcuts": {"toggle": "Meta+5", "settings": "", "next_source": ""},
+    "shortcut_rev": 0,
+}
+
+
+# ---------------------------------------------------------------- dil / i18n
+def _read_lang():
+    try:
+        with open(CONFIG_FILE) as f:
+            lang = json.load(f).get("lang", "auto")
+    except (OSError, ValueError):
+        lang = "auto"
+    if lang not in ("tr", "en"):
+        sys_lang = os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") \
+            or os.environ.get("LANG") or ""
+        lang = "tr" if sys_lang.lower().startswith("tr") else "en"
+    return lang
+
+
+LANG = _read_lang()
+
+EN = {
+    # Konsole / kaynaklar
+    "%s — %s   [pencere %s, sekme %s]": "%s — %s   [window %s, tab %s]",
+    "Açık bir Konsole terminali bulunamadı.": "No open Konsole terminal found.",
+    "Seçilen terminal kapanmış.\nAyarlardan başka bir terminal ya da "
+    "'Otomatik' seçin.": "The selected terminal was closed.\nPick another "
+                         "terminal or 'Automatic' in the settings.",
+    "Konsole terminali okunamadı.": "Could not read the Konsole terminal.",
+    "Bu uygulama / Claude komutları": "This app / Claude commands",
+    "Bir metin dosyası": "A text file",
+    "Yapay zeka oturumu (Claude / Codex / OpenCode)":
+        "AI session (Claude / Codex / OpenCode)",
+    "Terminal komutu çıktısı": "Terminal command output",
+    "Konsole terminali (doğrudan)": "Konsole terminal (direct)",
+    "Sol üst": "Top left", "Orta üst": "Top center", "Sağ üst": "Top right",
+    "Sol orta": "Middle left", "Ekranın ortası": "Screen center",
+    "Sağ orta": "Middle right", "Sol alt": "Bottom left",
+    "Orta alt": "Bottom center", "Sağ alt": "Bottom right",
+    "Otomatik": "Automatic",
+    "OpenCode veritabanı okunamadı: %s": "Could not read the OpenCode database: %s",
+    "%s oturumu bulunamadı.": "No %s session found.",
+    "%s: henüz mesaj yok.": "%s: no messages yet.",
+    "(komut zaman aşımına uğradı)": "(command timed out)",
+    "Terminal okunamadı: %s": "Could not read the terminal: %s",
+    # tepsi
+    "Glance çalışıyor": "Glance is running",
+    "Ayarları aç": "Open settings",
+    "Ekranda göster": "Show on screen",
+    "Kaynak": "Source",
+    "Glance'i kapat": "Quit Glance",
+    # kısayollar
+    "Göster / gizle": "Show / hide",
+    "Sonraki kaynak": "Next source",
+    "Genel kısayollar": "Global shortcuts",
+    "Yok": "None",
+    "Tuş kombinasyonuna basın…": "Press a key combination…",
+    "Esc: iptal · Backspace: kısayolu kaldır":
+        "Esc: cancel · Backspace: remove shortcut",
+    "Kaldır": "Remove",
+    "✓ Etkin": "✓ Active",
+    "⚠ '%s' tarafından kullanılıyor": "⚠ Used by '%s'",
+    "Devral": "Take over",
+    "⚠ Kaydedilemedi": "⚠ Could not register",
+    "Glance kapalı": "Glance is not running",
+    "Kısayollar Glance çalışırken her yerde çalışır. KDE Sistem Ayarları → "
+    "Klavye → Kısayollar → Glance altından da değiştirilebilir.":
+        "Shortcuts work everywhere while Glance is running. They can also be "
+        "changed in KDE System Settings → Keyboard → Shortcuts → Glance.",
+    # ayarlar penceresi
+    "Genel": "General", "Metin": "Text", "Kısayollar": "Shortcuts",
+    "Konum": "Position", "Görünüm": "Appearance",
+    "Arka plan opaklığı": "Background opacity",
+    "Yazı boyutu": "Font size", "Kenar boşluğu": "Margin",
+    "Yazı rengi": "Text color", "Arka plan rengi": "Background color",
+    "Dil": "Language", "Otomatik (sistem)": "Automatic (system)",
+    "Ne gösterilsin?": "What to show?",
+    "Uygulama / Claude": "App / Claude", "Metin dosyası": "Text file",
+    "Yapay zeka oturumu": "AI session", "Terminal komutu": "Terminal command",
+    "Konsole terminali": "Konsole terminal",
+    "Ayarlar": "Settings",
+    "Gösterilecek dosyayı seçin": "Choose the file to show",
+    "Metin dosyaları": "Text files", "Tüm dosyalar": "All files",
+    "Dosya": "File", "Asistan": "Assistant",
+    "Terminal listesini yenile": "Refresh terminal list",
+    "Otomatik (en son değişen terminal)": "Automatic (most recently changed terminal)",
+    "Açık Konsole terminali bulunamadı": "No open Konsole terminal found",
+    "örn. sensors   veya   tmux capture-pane -p":
+        "e.g. sensors   or   tmux capture-pane -p",
+    "Uygula": "Apply", "Komut": "Command",
+    "Yenileme (saniye)": "Refresh (seconds)",
+    "0 = tüm satırlar (yapay zeka ve terminal modunda 20).":
+        "0 = all lines (20 in AI session and terminal mode).",
+    "Son kaç satır (0 = tümü)": "Last N lines (0 = all)",
+    "Satır genişliği (karakter)": "Line width (characters)",
+    "Ekrandaki metin": "On-screen text",
+    "Glance\nÖrnek metin 123\nFPS: 144": "Glance\nSample text 123\nFPS: 144",
+    "Göster": "Show", "Temizle": "Clear", "Örnek metin": "Sample text",
+    "Varsayılanlar": "Defaults",
+    "Buraya yazıp Göster'e basın. Claude terminalden 'glance yaz ...' ile "
+    "buraya yazar.": "Type here and press Show. Claude writes here from the "
+                     "terminal with 'glance write ...'.",
+    "Seçilen dosya her kaydedildiğinde ekrandaki yazı güncellenir. Metin kutusu "
+    "yalnızca önizleme; dosyanızı değiştirmez.":
+        "The on-screen text updates every time the selected file is saved. The "
+        "text box is only a preview; it does not change your file.",
+    "Claude Code, Codex veya OpenCode oturumunun son mesajları ve araç çağrıları "
+    "canlı gösterilir. 'Otomatik' en son kullanılan asistanı takip eder.":
+        "The latest messages and tool calls of a Claude Code, Codex or OpenCode "
+        "session are shown live. 'Automatic' follows the most recently used "
+        "assistant.",
+    "Komut belirtilen aralıkla çalıştırılır, çıktısı gösterilir. Bir terminali "
+    "yansıtmak için tmux içinde çalışın ve 'tmux capture-pane -p -t OTURUM' "
+    "yazın.": "The command runs at the given interval and its output is shown. "
+              "To mirror a terminal, work inside tmux and use "
+              "'tmux capture-pane -p -t SESSION'.",
+    "Açık bir Konsole sekmesinin ekranı, terminale hiçbir şey yazmadan doğrudan "
+    "gösterilir. Yeni açtığınız terminaller için listeyi yenileyin.":
+        "The screen of an open Konsole tab is shown directly, without typing "
+        "anything into the terminal. Refresh the list for newly opened terminals.",
+    # komut satırı
+    "Overlay başlatıldı.": "Overlay started.",
+    "Overlay zaten çalışıyor.": "Overlay is already running.",
+    "Kaynak:": "Source:",
+    "Overlay kapatıldı.": "Overlay stopped.",
+    "Overlay çalışmıyor.": "Overlay is not running.",
+}
+
+USAGE = {
+    "tr": """Glance — ekran overlay'i
+
+Kullanım:
+  glance                  ayarlar penceresini aç (overlay'i de başlatır)
+  glance baslat           overlay'i arka planda başlat
+  glance yaz "metin"      metni değiştir
+  glance ekle "satır"     satır ekle
+  glance sil              metni temizle (overlay gizlenir)
+  glance goster-gizle     overlay'i göster / gizle
+  glance kaynak app|file|claude|command|terminal
+  glance kapat            overlay'i kapat
+
+İngilizce komutlar da çalışır: start, write, append, clear, toggle, source, quit""",
+    "en": """Glance — on-screen overlay
+
+Usage:
+  glance                  open the settings window (also starts the overlay)
+  glance start            start the overlay in the background
+  glance write "text"     replace the text
+  glance append "line"    append a line
+  glance clear            clear the text (overlay hides)
+  glance toggle           show / hide the overlay
+  glance source app|file|claude|command|terminal
+  glance quit             stop the overlay
+
+Turkish commands also work: baslat, yaz, ekle, sil, goster-gizle, kaynak, kapat""",
+}
+
+
+def _(s):
+    return EN.get(s, s) if LANG == "en" else s
+
+
+# ---------------------------------------------------------------- kısayollar
+QT_MODS = [("Meta", 0x10000000), ("Ctrl", 0x04000000),
+           ("Alt", 0x08000000), ("Shift", 0x02000000)]
+QT_SPECIAL = {"Esc": 0x01000000, "Tab": 0x01000001, "Backspace": 0x01000003,
+              "Return": 0x01000004, "Enter": 0x01000005, "Ins": 0x01000006,
+              "Del": 0x01000007, "Pause": 0x01000008, "Print": 0x01000009,
+              "Home": 0x01000010, "End": 0x01000011, "Left": 0x01000012,
+              "Up": 0x01000013, "Right": 0x01000014, "Down": 0x01000015,
+              "PgUp": 0x01000016, "PgDown": 0x01000017, "Space": 0x20}
+QT_SPECIAL.update({"F%d" % i: 0x01000030 + i - 1 for i in range(1, 36)})
+GDK_NAMES = {"Escape": "Esc", "BackSpace": "Backspace", "KP_Enter": "Enter",
+             "Insert": "Ins", "Delete": "Del", "Page_Up": "PgUp",
+             "Page_Down": "PgDown", "space": "Space", "Return": "Return",
+             "Tab": "Tab", "Home": "Home", "End": "End", "Left": "Left",
+             "Right": "Right", "Up": "Up", "Down": "Down", "Print": "Print",
+             "Pause": "Pause"}
+SHORTCUT_ACTIONS = [("toggle", "Göster / gizle"), ("settings", "Ayarları aç"),
+                    ("next_source", "Sonraki kaynak")]
+KGA = ("org.kde.kglobalaccel", "/kglobalaccel", "org.kde.KGlobalAccel")
+FLAG_SET_PRESENT, FLAG_NO_AUTOLOAD, FLAG_IS_DEFAULT = 2, 4, 8
+
+
+def qt_key(s):
+    """'Meta+5' -> Qt tuş kodu (int). Boş/geçersizse 0."""
+    if not s:
+        return 0
+    parts = s.split("+")
+    if s.endswith("++"):
+        parts = parts[:-2] + ["+"]
+    key, code = parts[-1], 0
+    for name, val in QT_MODS:
+        if name in parts[:-1]:
+            code |= val
+    if key in QT_SPECIAL:
+        return code | QT_SPECIAL[key]
+    if len(key) == 1:
+        return code | ord(key.upper())
+    return 0
+
+
+def qt_key_str(code):
+    if not code:
+        return ""
+    parts = [n for n, v in QT_MODS if code & v]
+    k = code & 0x01FFFFFF
+    name = next((n for n, v in QT_SPECIAL.items() if v == k), None)
+    parts.append(name or chr(k))
+    return "+".join(parts)
+
+
+def action_id(action):
+    friendly = dict(SHORTCUT_ACTIONS).get(action, action)
+    return ["glance", action, "Glance", _(friendly)]
+
+
+def kga_call(bus, method, args=None, sig=None):
+    from gi.repository import GLib
+    v = GLib.Variant(sig, args) if sig else None
+    return _dbus_call(bus, KGA[0], KGA[1], KGA[2], method, v)
+
+
+def kga_current_keys(bus, action):
+    seqs = kga_call(bus, "shortcutKeys", (action_id(action),), "(as)")[0]
+    return [s[0][0] for s in seqs if s and s[0] and s[0][0]]
+
+
+def kga_owner(bus, code):
+    """Tuşu kullanan başka bir kısayol varsa (etiket, actionId) döndürür."""
+    try:
+        res = kga_call(bus, "globalShortcutsByKey",
+                       ([code, 0, 0, 0], (0,)), "((ai)(i))")[0]
+    except Exception:
+        return None
+    for (uniq, friendly, comp, comp_friendly, *_r) in res:
+        if comp != "glance":
+            return ("%s — %s" % (comp_friendly or comp, friendly or uniq),
+                    [comp, uniq, comp_friendly, friendly])
+    return None
+
+
+def kga_register(bus, action, keystr):
+    """Kısayolu KGlobalAccel'e kaydeder; atanan tuş kodlarını döndürür."""
+    aid = action_id(action)
+    kga_call(bus, "doRegister", (aid,), "(as)")
+    code = qt_key(keystr)
+    default = qt_key(DEFAULTS["shortcuts"].get(action, ""))
+    seq = lambda c: [([c, 0, 0, 0],)] if c else []
+    kga_call(bus, "setShortcutKeys", (aid, seq(default), FLAG_IS_DEFAULT),
+             "(asa(ai)u)")
+    got = kga_call(bus, "setShortcutKeys",
+                   (aid, seq(code), FLAG_SET_PRESENT | FLAG_NO_AUTOLOAD),
+                   "(asa(ai)u)")[0]
+    return [s[0][0] for s in got if s and s[0] and s[0][0]]
+
+
+KONSOLE_IFACE = "org.kde.konsole.Session"
+
+
+def _dbus_call(bus, name, path, iface, method, args=None, timeout=800):
+    from gi.repository import Gio
+    return bus.call_sync(name, path, iface, method, args, None,
+                         Gio.DBusCallFlags.NONE, timeout, None).unpack()
+
+
+def dbus_conn():
+    from gi.repository import Gio
+    return Gio.bus_get_sync(Gio.BusType.SESSION, None)
+
+
+def konsole_sessions(bus):
+    """Açık Konsole sekmelerini listeler (terminale hiçbir şey yazmadan)."""
+    from gi.repository import GLib
+    try:
+        names = _dbus_call(bus, "org.freedesktop.DBus", "/org/freedesktop/DBus",
+                           "org.freedesktop.DBus", "ListNames")[0]
+    except Exception:
+        return []
+    res = []
+    for n in sorted(x for x in names
+                    if x == "org.kde.konsole" or x.startswith("org.kde.konsole-")):
+        try:
+            xml = _dbus_call(bus, n, "/Sessions",
+                             "org.freedesktop.DBus.Introspectable", "Introspect")[0]
+        except Exception:
+            continue
+        for sid in sorted(re.findall(r'<node name="(\d+)"', xml), key=int):
+            path = "/Sessions/" + sid
+            title, comm = "", ""
+            try:
+                title = _dbus_call(bus, n, path, KONSOLE_IFACE, "title",
+                                   GLib.Variant("(i)", (1,)))[0]
+                fg = _dbus_call(bus, n, path, KONSOLE_IFACE, "foregroundProcessId")[0]
+                with open("/proc/%d/comm" % fg) as f:
+                    comm = f.read().strip()
+            except Exception:
+                pass
+            res.append({"key": n + "|" + path, "name": n, "path": path,
+                        "label": _("%s — %s   [pencere %s, sekme %s]") % (
+                            comm or "?", title or "Konsole",
+                            n.rsplit("-", 1)[-1], sid)})
+    return res
+
+
+def konsole_text(bus, s):
+    from gi.repository import GLib
+    try:
+        t = _dbus_call(bus, s["name"], s["path"], KONSOLE_IFACE,
+                       "getAllDisplayedText", GLib.Variant("(b)", (True,)))[0]
+    except Exception:
+        return None
+    return "\n".join(l.rstrip() for l in t.split("\n")).rstrip("\n")
+
+
+def format_terminal(text, cfg):
+    width = int(cfg.get("wrap_width") or 70)
+    out = []
+    for line in text.split("\n"):
+        out.extend(textwrap.wrap(line, width, replace_whitespace=False,
+                                 drop_whitespace=False) or [""])
+    return last_lines("\n".join(out), int(cfg.get("max_lines") or 0) or 20)
+
+
+class TerminalPicker:
+    """Seçilen ya da (otomatik modda) en son değişen Konsole sekmesini bulur."""
+
+    def __init__(self):
+        self.bus = dbus_conn()
+        self.seen = {}  # key -> (hash, son değişim zamanı)
+
+    def pick(self, cfg):
+        import time
+        sessions = konsole_sessions(self.bus)
+        if not sessions:
+            return _("Açık bir Konsole terminali bulunamadı.")
+        target = cfg.get("terminal_target", "auto")
+        if target != "auto":
+            s = next((x for x in sessions if x["key"] == target), None)
+            if not s:
+                return _("Seçilen terminal kapanmış.\nAyarlardan başka bir "
+                         "terminal ya da 'Otomatik' seçin.")
+            text = konsole_text(self.bus, s)
+            return format_terminal(text or "", cfg)
+        texts = {}
+        now = time.time()
+        for s in sessions:
+            text = konsole_text(self.bus, s)
+            if text is None:
+                continue
+            texts[s["key"]] = text
+            h = hash(text)
+            old = self.seen.get(s["key"])
+            if old is None:
+                self.seen[s["key"]] = (h, 0)
+            elif old[0] != h:
+                self.seen[s["key"]] = (h, now)
+        if not texts:
+            return _("Konsole terminali okunamadı.")
+        best = max(texts, key=lambda k: self.seen[k][1])
+        return format_terminal(texts[best], cfg)
+
+
+SOURCES = [
+    ("app", _("Bu uygulama / Claude komutları")),
+    ("file", _("Bir metin dosyası")),
+    ("claude", _("Yapay zeka oturumu (Claude / Codex / OpenCode)")),
+    ("command", _("Terminal komutu çıktısı")),
+    ("terminal", _("Konsole terminali (doğrudan)")),
+]
+
+POSITIONS = [  # (anahtar, görünen ad, üst, alt, sol, sağ)
+    ("sol-ust", _("Sol üst"), True, False, True, False),
+    ("orta-ust", _("Orta üst"), True, False, False, False),
+    ("sag-ust", _("Sağ üst"), True, False, False, True),
+    ("sol-orta", _("Sol orta"), False, False, True, False),
+    ("orta", _("Ekranın ortası"), False, False, False, False),
+    ("sag-orta", _("Sağ orta"), False, False, False, True),
+    ("sol-alt", _("Sol alt"), False, True, True, False),
+    ("orta-alt", _("Orta alt"), False, True, False, False),
+    ("sag-alt", _("Sağ alt"), False, True, False, True),
+]
+
+ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\r")
+
+
+# ---------------------------------------------------------------- yardımcılar
+def load_config():
+    cfg = dict(DEFAULTS)
+    cfg["shortcuts"] = dict(DEFAULTS["shortcuts"])
+    try:
+        with open(CONFIG_FILE) as f:
+            data = json.load(f)
+        if "source_type" not in data:  # eski sürümden geçiş
+            data["source_type"] = "file" if data.get("source_file") else "app"
+        sc = data.pop("shortcuts", None)
+        cfg.update(data)
+        if isinstance(sc, dict):
+            cfg["shortcuts"].update(sc)
+    except (FileNotFoundError, json.JSONDecodeError):
+        pass
+    return cfg
+
+
+def save_config(cfg):
+    os.makedirs(os.path.dirname(CONFIG_FILE), exist_ok=True)
+    tmp = CONFIG_FILE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(cfg, f, indent=2, ensure_ascii=False)
+    os.replace(tmp, CONFIG_FILE)
+
+
+def file_sig(path):
+    if not path:
+        return None
+    try:
+        st = os.stat(path)
+        return (path, st.st_mtime_ns, st.st_size, st.st_ino)
+    except OSError:
+        return None
+
+
+def read_tail(path, nbytes=65536):
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, 2)
+            size = f.tell()
+            start = max(0, size - nbytes)
+            f.seek(start)
+            data = f.read().decode("utf-8", errors="replace")
+    except OSError:
+        return ""
+    if start > 0 and "\n" in data:
+        data = data.split("\n", 1)[1]  # yarım kalan ilk satırı at
+    return data
+
+
+def last_lines(text, n):
+    text = text.rstrip("\n")
+    if n > 0:
+        text = "\n".join(text.split("\n")[-n:])
+    return text
+
+
+def latest_transcript():
+    files = glob.glob(os.path.join(CLAUDE_PROJECTS, "*", "*.jsonl"))
+    return max(files, key=lambda p: os.path.getmtime(p), default=None)
+
+
+def clean_md(s):
+    s = re.sub(r"\*\*(.+?)\*\*", r"\1", s)
+    s = re.sub(r"`([^`]+)`", r"\1", s)
+    s = re.sub(r"^#+\s*", "", s, flags=re.M)
+    s = re.sub(r"^```.*$", "", s, flags=re.M)
+    return s.strip()
+
+
+CODEX_SESSIONS = os.path.expanduser("~/.codex/sessions")
+OPENCODE_DB = os.path.expanduser("~/.local/share/opencode/opencode.db")
+AGENTS = [("auto", _("Otomatik")), ("claude", "Claude"),
+          ("codex", "Codex"), ("opencode", "OpenCode")]
+AGENT_NAMES = {"claude": "Claude Code", "codex": "Codex", "opencode": "OpenCode"}
+
+
+def latest_codex():
+    files = glob.glob(os.path.join(CODEX_SESSIONS, "*", "*", "*", "rollout-*.jsonl"))
+    return max(files, key=lambda p: os.path.getmtime(p), default=None)
+
+
+def mtime_of(*paths):
+    best = 0
+    for p in paths:
+        try:
+            best = max(best, os.path.getmtime(p))
+        except (OSError, TypeError):
+            pass
+    return best
+
+
+def agent_state(cfg):
+    """(seçilen asistan, değişiklik imzası) döndürür."""
+    want = cfg.get("agent", "auto")
+    cands = {}
+    if want in ("auto", "claude"):
+        p = latest_transcript()
+        cands["claude"] = (mtime_of(p), file_sig(p))
+    if want in ("auto", "codex"):
+        p = latest_codex()
+        cands["codex"] = (mtime_of(p), file_sig(p))
+    if want in ("auto", "opencode"):
+        w = OPENCODE_DB + "-wal"
+        cands["opencode"] = (mtime_of(OPENCODE_DB, w),
+                             (file_sig(OPENCODE_DB), file_sig(w)))
+    agent = max(cands, key=lambda k: cands[k][0]) if want == "auto" else want
+    return agent, cands[agent][1]
+
+
+def short_cmd(s):
+    s = " ".join(str(s).split())
+    return s if len(s) <= 120 else s[:117] + "..."
+
+
+def codex_entries(path):
+    entries = []
+    for line in read_tail(path, 400_000).splitlines():
+        try:
+            d = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if d.get("type") != "response_item":
+            continue
+        p = d.get("payload") or {}
+        t = p.get("type")
+        if t == "message" and p.get("role") in ("user", "assistant"):
+            text = "\n".join(x.get("text", "") for x in p.get("content") or []
+                             if isinstance(x, dict))
+            if not text.strip() or text.lstrip().startswith("<"):
+                continue
+            entries.append(("› " if p["role"] == "user" else "Codex: ",
+                            clean_md(text)))
+        elif t in ("custom_tool_call", "function_call", "local_shell_call"):
+            raw = p.get("input") or p.get("arguments") or p.get("action") or ""
+            what = ""
+            if isinstance(raw, str):
+                m = re.search(r'cmd\s*:\s*"((?:[^"\\]|\\.)*)"', raw)
+                if m:
+                    what = m.group(1).encode().decode("unicode_escape", "ignore")
+                else:
+                    try:
+                        a = json.loads(raw)
+                        what = a.get("cmd") or a.get("command") or a.get("path") or ""
+                    except (json.JSONDecodeError, AttributeError):
+                        what = raw
+            elif isinstance(raw, dict):
+                what = raw.get("command") or raw.get("cmd") or ""
+            if isinstance(what, list):
+                what = " ".join(map(str, what))
+            entries.append(("⚙ ", "%s %s" % (p.get("name", "shell"), short_cmd(what))))
+    return entries
+
+
+def opencode_entries():
+    import sqlite3
+    if not os.path.exists(OPENCODE_DB):
+        return None
+    try:
+        con = sqlite3.connect("file:%s?mode=ro" % OPENCODE_DB, uri=True, timeout=1)
+        row = con.execute(
+            "SELECT id FROM session_v2 WHERE parent_id IS NULL "
+            "ORDER BY time_updated DESC LIMIT 1").fetchone()
+        if not row:
+            return None
+        sid = row[0]
+        msgs = con.execute(
+            "SELECT id, type, data FROM session_message WHERE session_id=? "
+            "AND type IN ('user','assistant') ORDER BY seq DESC LIMIT 60",
+            (sid,)).fetchall()[::-1]
+        parts = {}
+        for mid, data in con.execute(
+                "SELECT message_id, data FROM session_part WHERE session_id=? "
+                "AND type IN ('text','tool') ORDER BY ordinal", (sid,)):
+            parts.setdefault(mid, []).append(data)
+        con.close()
+    except sqlite3.Error as e:
+        return [("⚠ ", _("OpenCode veritabanı okunamadı: %s") % e)]
+    entries = []
+    for mid, mtype, data in msgs:
+        if mtype == "user":
+            try:
+                text = json.loads(data).get("text", "")
+            except json.JSONDecodeError:
+                text = ""
+            if text.strip():
+                entries.append(("› ", text))
+            continue
+        for pdata in parts.get(mid, []):
+            try:
+                p = json.loads(pdata)
+            except json.JSONDecodeError:
+                continue
+            if p.get("type") == "text" and p.get("text", "").strip():
+                entries.append(("OpenCode: ", clean_md(p["text"])))
+            elif p.get("type") == "tool":
+                inp = (p.get("state") or {}).get("input") or {}
+                what = (inp.get("description") or inp.get("command")
+                        or inp.get("path") or inp.get("filePath")
+                        or inp.get("pattern") or "")
+                entries.append(("⚙ ", "%s %s" % (p.get("name", ""), short_cmd(what))))
+    return entries
+
+
+def render_entries(entries, cfg):
+    width = int(cfg.get("wrap_width") or 70)
+    out = []
+    for prefix, text in entries[-30:]:
+        paras = [p for p in text.split("\n") if p.strip()]
+        first = True
+        for p in paras:
+            out.extend(textwrap.wrap(
+                p, width,
+                initial_indent=prefix if first else "  ",
+                subsequent_indent="  ") or [""])
+            first = False
+    n = int(cfg.get("max_lines") or 0) or 20
+    return last_lines("\n".join(out), n)
+
+
+def render_agent(agent, cfg):
+    if agent == "claude":
+        p = latest_transcript()
+        entries = claude_entries(p) if p else None
+    elif agent == "codex":
+        p = latest_codex()
+        entries = codex_entries(p) if p else None
+    else:
+        entries = opencode_entries()
+    if entries is None:
+        return _("%s oturumu bulunamadı.") % AGENT_NAMES[agent]
+    if not entries:
+        return _("%s: henüz mesaj yok.") % AGENT_NAMES[agent]
+    return render_entries(entries, cfg)
+
+
+def claude_entries(path):
+    entries = []
+    for line in read_tail(path, 400_000).splitlines():
+        try:
+            d = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        t = d.get("type")
+        if t not in ("user", "assistant") or d.get("isMeta") or d.get("isSidechain"):
+            continue
+        c = (d.get("message") or {}).get("content")
+        if t == "user":
+            if isinstance(c, list):
+                c = "\n".join(x.get("text", "") for x in c
+                              if isinstance(x, dict) and x.get("type") == "text")
+            if isinstance(c, str) and c.strip() and not c.lstrip().startswith("<"):
+                entries.append(("› ", c))
+        else:
+            for x in c if isinstance(c, list) else []:
+                if x.get("type") == "text" and x.get("text", "").strip():
+                    entries.append(("Claude: ", clean_md(x["text"])))
+                elif x.get("type") == "tool_use":
+                    inp = x.get("input") or {}
+                    what = (inp.get("description") or inp.get("file_path")
+                            or inp.get("command") or "")
+                    entries.append(("⚙ ", "%s %s" % (x.get("name", ""),
+                                                     short_cmd(what))))
+    return entries
+
+
+def running_pid():
+    try:
+        pid = int(open(PID_FILE).read())
+        os.kill(pid, 0)
+        return pid
+    except (FileNotFoundError, ValueError, ProcessLookupError, PermissionError):
+        return None
+
+
+def start_daemon():
+    if running_pid():
+        return False
+    subprocess.Popen([sys.executable, SELF, "daemon"],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     start_new_session=True)
+    return True
+
+
+def stop_daemon():
+    pid = running_pid()
+    if pid:
+        os.kill(pid, signal.SIGTERM)
+        return True
+    return False
+
+
+def run_command(cfg):
+    try:
+        r = subprocess.run(["bash", "-c", cfg.get("command") or ""],
+                           capture_output=True, text=True, errors="replace",
+                           timeout=max(5, float(cfg.get("interval") or 2) * 3))
+        out = r.stdout + (r.stderr if r.returncode else "")
+    except subprocess.TimeoutExpired:
+        out = _("(komut zaman aşımına uğradı)")
+    return last_lines(ANSI_RE.sub("", out), int(cfg.get("max_lines") or 0))
+
+
+def next_source():
+    c = load_config()
+    keys = [k for k, _n in SOURCES]
+    i = keys.index(c["source_type"]) if c["source_type"] in keys else -1
+    c["source_type"] = keys[(i + 1) % len(keys)]
+    save_config(c)
+    return c["source_type"]
+
+
+def gtk():
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gtk, Gdk, GLib
+    GLib.set_prgname("glance")
+    GLib.set_application_name("Glance")
+    return gi, Gtk, Gdk, GLib
+
+
+# ---------------------------------------------------------------- overlay
+def daemon():
+    gi, Gtk, Gdk, GLib = gtk()
+    gi.require_version("GtkLayerShell", "0.1")
+    from gi.repository import GtkLayerShell, Gio
+    import cairo
+
+    import fcntl
+    os.makedirs(os.path.dirname(TEXT_FILE), exist_ok=True)
+    lock = open(PID_FILE + ".lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return  # başka bir overlay zaten çalışıyor
+    open(TEXT_FILE, "a").close()
+    with open(PID_FILE, "w") as f:
+        f.write(str(os.getpid()))
+
+    win = Gtk.Window()
+    GtkLayerShell.init_for_window(win)
+    GtkLayerShell.set_layer(win, GtkLayerShell.Layer.OVERLAY)
+    GtkLayerShell.set_namespace(win, "glance")
+    GtkLayerShell.set_keyboard_mode(win, GtkLayerShell.KeyboardMode.NONE)
+
+    screen = win.get_screen()
+    visual = screen.get_rgba_visual()
+    if visual:
+        win.set_visual(visual)
+    win.set_app_paintable(True)
+
+    css = Gtk.CssProvider()
+    Gtk.StyleContext.add_provider_for_screen(
+        screen, css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+    label = Gtk.Label(xalign=0)
+    win.add(label)
+
+    def make_click_through(*_a):
+        gdkwin = win.get_window()
+        if gdkwin:
+            gdkwin.input_shape_combine_region(cairo.Region(), 0, 0)
+
+    win.connect("realize", make_click_through)
+    win.connect("size-allocate", make_click_through)
+
+    def apply_config(cfg):
+        pos = next((p for p in POSITIONS if p[0] == cfg["pos"]), POSITIONS[2])
+        edges = (GtkLayerShell.Edge.TOP, GtkLayerShell.Edge.BOTTOM,
+                 GtkLayerShell.Edge.LEFT, GtkLayerShell.Edge.RIGHT)
+        for edge, on in zip(edges, pos[2:]):
+            GtkLayerShell.set_anchor(win, edge, on)
+            GtkLayerShell.set_margin(win, edge, int(cfg["margin"]))
+        bg = Gdk.RGBA()
+        bg.parse(cfg["bg_color"])
+        bg_css = "rgba(%d,%d,%d,%.2f)" % (bg.red * 255, bg.green * 255,
+                                          bg.blue * 255, cfg["bg_opacity"] / 100)
+        css.load_from_data(("""
+            window { background-color: transparent; }
+            label {
+                background-color: %s;
+                color: %s;
+                font-family: monospace;
+                font-size: %dpx;
+                font-weight: bold;
+                padding: 8px 12px;
+                border-radius: 6px;
+            }
+        """ % (bg_css, cfg["text_color"], int(cfg["font_size"]))).encode())
+        win.resize(1, 1)
+
+    state = {"cfg_m": "init", "src_m": "init", "cfg": load_config(),
+             "shown": None, "hidden": False, "sc_sig": None}
+    wake = threading.Event()
+
+    def show_text(text, force=False):
+        if text == state["shown"] and not force:
+            return False
+        state["shown"] = text
+        if state["hidden"]:
+            win.hide()
+        elif text.strip():
+            label.set_text(text)
+            win.resize(1, 1)
+            win.show_all()
+        else:
+            win.hide()
+        return False
+
+    def open_settings(*_a):
+        subprocess.Popen([sys.executable, SELF, "ayarlar"],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+
+    # ------------------------------------------------ sistem tepsisi simgesi
+    tray = {"items": {}, "updating": False, "vis": None}
+    try:
+        gi.require_version("AppIndicator3", "0.1")
+        from gi.repository import AppIndicator3
+    except (ValueError, ImportError):
+        AppIndicator3 = None
+
+    def set_hidden(hidden):
+        state["hidden"] = hidden
+        show_text(state["shown"] or "", force=True)
+        vis = tray["vis"]
+        if vis and vis.get_active() == hidden:
+            tray["updating"] = True
+            vis.set_active(not hidden)
+            tray["updating"] = False
+
+    if AppIndicator3:
+        has_icon = os.path.exists(os.path.join(ASSETS, "glance-symbolic.svg"))
+        ind = AppIndicator3.Indicator.new(
+            "glance",
+            "glance-symbolic" if has_icon else "preferences-desktop-display",
+            AppIndicator3.IndicatorCategory.APPLICATION_STATUS)
+        if has_icon:
+            ind.set_icon_theme_path(ASSETS)
+        ind.set_status(AppIndicator3.IndicatorStatus.ACTIVE)
+        ind.set_title("Glance")
+        menu = Gtk.Menu()
+
+        title = Gtk.MenuItem(label=_("Glance çalışıyor"))
+        title.set_sensitive(False)
+        menu.append(title)
+        menu.append(Gtk.SeparatorMenuItem())
+
+        item = Gtk.MenuItem(label=_("Ayarları aç"))
+        item.connect("activate", open_settings)
+        menu.append(item)
+
+        vis = Gtk.CheckMenuItem(label=_("Ekranda göster"))
+        vis.set_active(True)
+        vis.connect("toggled", lambda w: tray["updating"] or
+                    set_hidden(not w.get_active()))
+        menu.append(vis)
+        tray["vis"] = vis
+
+        src_item = Gtk.MenuItem(label=_("Kaynak"))
+        src_menu = Gtk.Menu()
+        group = []
+        for key, name in SOURCES:
+            r = Gtk.RadioMenuItem.new_with_label(group, name)
+            group = r.get_group()
+
+            def on_src(w, k=key):
+                if w.get_active() and not tray["updating"]:
+                    c = load_config()
+                    c["source_type"] = k
+                    save_config(c)
+            r.connect("toggled", on_src)
+            src_menu.append(r)
+            tray["items"][key] = r
+        src_item.set_submenu(src_menu)
+        menu.append(src_item)
+
+        menu.append(Gtk.SeparatorMenuItem())
+        quit_item = Gtk.MenuItem(label=_("Glance'i kapat"))
+        quit_item.connect("activate", lambda _w: Gtk.main_quit())
+        menu.append(quit_item)
+
+        menu.show_all()
+        ind.set_menu(menu)
+        tray["ind"] = ind  # referansı tut
+
+    def sync_tray(cfg):
+        r = tray["items"].get(cfg.get("source_type"))
+        if r and not r.get_active():
+            tray["updating"] = True
+            r.set_active(True)
+            tray["updating"] = False
+
+    # ------------------------------------------------ genel kısayollar
+    sc = {"bus": None}
+
+    def on_shortcut(action):
+        if action == "toggle":
+            set_hidden(not state["hidden"])
+        elif action == "settings":
+            open_settings()
+        elif action == "next_source":
+            next_source()
+
+    def on_kga_signal(_conn, _sender, _path, _iface, signal_name, params):
+        p = params.unpack()
+        if signal_name == "globalShortcutPressed" and p[0] == "glance":
+            GLib.idle_add(on_shortcut, p[1])
+        elif signal_name == "yourShortcutsChanged" and p[0][0] == "glance":
+            # Kullanıcı KDE Sistem Ayarları'ndan değiştirdi: ayar dosyasına yaz
+            action = p[0][1]
+            keys = [s[0][0] for s in p[1] if s and s[0] and s[0][0]]
+            new = qt_key_str(keys[0]) if keys else ""
+            c = load_config()
+            if c["shortcuts"].get(action) != new:
+                c["shortcuts"][action] = new
+                save_config(c)
+
+    def register_shortcuts(cfg):
+        sig = (json.dumps(cfg["shortcuts"], sort_keys=True), cfg.get("shortcut_rev"))
+        if sig == state["sc_sig"]:
+            return
+        state["sc_sig"] = sig
+        try:
+            if sc["bus"] is None:
+                sc["bus"] = dbus_conn()
+                sc["bus"].signal_subscribe(
+                    KGA[0], "org.kde.kglobalaccel.Component",
+                    "globalShortcutPressed", None, None,
+                    Gio.DBusSignalFlags.NONE, on_kga_signal)
+                sc["bus"].signal_subscribe(
+                    KGA[0], KGA[2], "yourShortcutsChanged", KGA[1], None,
+                    Gio.DBusSignalFlags.NONE, on_kga_signal)
+            for action, _f in SHORTCUT_ACTIONS:
+                kga_register(sc["bus"], action, cfg["shortcuts"].get(action, ""))
+        except Exception as e:  # KDE dışı masaüstlerinde kısayolsuz çalış
+            print("glance: kısayollar kaydedilemedi:", e, file=sys.stderr)
+
+    def refresh():
+        m = file_sig(CONFIG_FILE)
+        if m != state["cfg_m"]:
+            state["cfg_m"] = m
+            state["cfg"] = load_config()
+            if _read_lang() != LANG:  # dil değişti: yeniden başla
+                os.execv(sys.executable, [sys.executable, SELF, "daemon"])
+            apply_config(state["cfg"])
+            sync_tray(state["cfg"])
+            register_shortcuts(state["cfg"])
+            state["src_m"] = "reload"
+            wake.set()
+        cfg = state["cfg"]
+        st = cfg["source_type"]
+        if st in ("command", "terminal"):
+            return True  # arka plan iş parçacığı halleder
+        if st == "claude":
+            agent, sig = agent_state(cfg)
+            m = (st, agent, sig)
+            if m != state["src_m"]:
+                state["src_m"] = m
+                show_text(render_agent(agent, cfg))
+            return True
+        if st == "file":
+            path = os.path.expanduser(cfg.get("source_file") or "")
+        else:
+            path = TEXT_FILE
+        m = (st, file_sig(path))
+        if m != state["src_m"]:
+            state["src_m"] = m
+            show_text(last_lines(read_tail(path) if path else "",
+                                 int(cfg.get("max_lines") or 0)))
+        return True
+
+    def command_loop():
+        picker = None
+        while True:
+            cfg = state["cfg"]
+            if cfg["source_type"] in ("command", "terminal"):
+                if cfg["source_type"] == "command":
+                    text = run_command(cfg)
+                else:
+                    try:
+                        picker = picker or TerminalPicker()
+                        text = picker.pick(cfg)
+                    except Exception as e:
+                        picker, text = None, _("Terminal okunamadı: %s") % e
+                GLib.idle_add(show_text, text)
+                interval = max(0.5, float(cfg.get("interval") or 2))
+            else:
+                interval = 3600
+            wake.wait(interval)
+            wake.clear()
+
+    # Gizle/göster komutu (glance goster-gizle) için sinyal
+    def on_usr1():
+        set_hidden(not state["hidden"])
+        return True
+
+    threading.Thread(target=command_loop, daemon=True).start()
+    GLib.timeout_add(200, refresh)
+    try:
+        from gi.repository import GLibUnix
+        sig_add = GLibUnix.signal_add
+    except ImportError:
+        sig_add = GLib.unix_signal_add
+    sig_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, Gtk.main_quit)
+    sig_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, Gtk.main_quit)
+    sig_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, on_usr1)
+    refresh()
+    Gtk.main()
+    try:
+        os.remove(PID_FILE)
+    except FileNotFoundError:
+        pass
+
+
+# ---------------------------------------------------------------- ayarlar
+def settings_app():
+    gi, Gtk, Gdk, GLib = gtk()
+    start_daemon()
+    cfg = load_config()
+
+    win = Gtk.Window(title="Glance")
+    icon_file = os.path.join(ASSETS, "glance.svg")
+    if os.path.exists(icon_file):
+        win.set_icon_from_file(icon_file)
+    else:
+        win.set_icon_name("preferences-desktop-display")
+    win.connect("destroy", Gtk.main_quit)
+
+    # Pencere yüksekliğini ekranın çalışma alanına göre sınırla
+    max_h = 640
+    try:
+        disp = Gdk.Display.get_default()
+        mon = disp.get_primary_monitor() or disp.get_monitor(0)
+        max_h = min(640, mon.get_workarea().height - 80)
+    except Exception:
+        pass
+    win.set_default_size(500, max_h)
+
+    outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+    outer.set_border_width(12)
+    win.add(outer)
+
+    def save():
+        save_config(cfg)
+
+    def restart_settings():
+        win.destroy()
+        os.execv(sys.executable, [sys.executable, SELF, "ayarlar"])
+
+    # Açık / kapalı (sekmelerin üstünde, hep görünür)
+    row = Gtk.Box(spacing=10)
+    row.pack_start(Gtk.Label(label="<b>Overlay</b>", use_markup=True, xalign=0),
+                   True, True, 0)
+    switch = Gtk.Switch(active=True)
+
+    def on_switch(sw, _p):
+        start_daemon() if sw.get_active() else stop_daemon()
+    switch.connect("notify::active", on_switch)
+    row.pack_end(switch, False, False, 0)
+    outer.pack_start(row, False, False, 0)
+
+    notebook = Gtk.Notebook()
+    outer.pack_start(notebook, True, True, 0)
+
+    def make_page(title):
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        page.set_border_width(12)
+        scr = Gtk.ScrolledWindow()
+        scr.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scr.add(page)
+        notebook.append_page(scr, Gtk.Label(label=title))
+        return page
+
+    page_gen = make_page(_("Genel"))
+    page_src = make_page(_("Kaynak"))
+    page_txt = make_page(_("Metin"))
+    page_sc = make_page(_("Kısayollar"))
+    box = page_gen
+
+    def header(text, page=None):
+        (page or box).pack_start(
+            Gtk.Label(label="<b>%s</b>" % GLib.markup_escape_text(text),
+                      use_markup=True, xalign=0),
+            False, False, 0)
+
+    def radio_row(options, current, on_pick, homogeneous=True):
+        """Açılır liste yerine düğme grubu (Wayland'de çizim sorunu olmasın)."""
+        hb = Gtk.Box(spacing=4, homogeneous=homogeneous)
+        grp = None
+        for key, name in options:
+            b = Gtk.RadioButton.new_with_label_from_widget(grp, name)
+            b.set_mode(False)
+            grp = grp or b
+            if key == current:
+                b.set_active(True)
+            b.connect("toggled", lambda btn, k=key: btn.get_active() and on_pick(k))
+            hb.pack_start(b, True, True, 0)
+        return hb
+
+    # Dil
+    header(_("Dil") + (" / Language" if LANG == "tr" else " / Dil"))
+
+    def on_lang(k):
+        cfg["lang"] = k
+        save()
+        GLib.timeout_add(150, lambda: restart_settings() or False)
+    box.pack_start(radio_row([("auto", _("Otomatik (sistem)")), ("tr", "Türkçe"),
+                              ("en", "English")], cfg.get("lang", "auto"), on_lang),
+                   False, False, 0)
+
+    # Konum
+    header(_("Konum"))
+    pos_grid = Gtk.Grid(column_spacing=6, row_spacing=6,
+                        column_homogeneous=True, row_homogeneous=True)
+    group = None
+    for i, (key, name, *_e) in enumerate(POSITIONS):
+        b = Gtk.RadioButton.new_with_label_from_widget(group, name)
+        b.set_mode(False)
+        group = group or b
+        if key == cfg["pos"]:
+            b.set_active(True)
+
+        def on_pos(btn, k=key):
+            if btn.get_active():
+                cfg["pos"] = k
+                save()
+        b.connect("toggled", on_pos)
+        pos_grid.attach(b, i % 3, i // 3, 1, 1)
+    box.pack_start(pos_grid, False, False, 0)
+
+    # Görünüm
+    header(_("Görünüm"))
+    grid = Gtk.Grid(column_spacing=12, row_spacing=8)
+    box.pack_start(grid, False, False, 0)
+
+    def add_row(g, r, text, widget):
+        lbl = Gtk.Label(label=text, xalign=0)
+        g.attach(lbl, 0, r, 1, 1)
+        widget.set_hexpand(True)
+        g.attach(widget, 1, r, 1, 1)
+        return lbl
+
+    def scale(key, lo, hi, suffix=""):
+        s = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, lo, hi, 1)
+        s.set_value(cfg[key])
+        s.set_value_pos(Gtk.PositionType.RIGHT)
+        s.connect("format-value", lambda _s, v: "%d%s" % (v, suffix))
+
+        def on_change(w):
+            cfg[key] = int(w.get_value())
+            save()
+        s.connect("value-changed", on_change)
+        return s
+
+    def color(key):
+        rgba = Gdk.RGBA()
+        rgba.parse(cfg[key])
+        b = Gtk.ColorButton.new_with_rgba(rgba)
+
+        def on_set(w):
+            cfg[key] = w.get_rgba().to_string()
+            save()
+        b.connect("color-set", on_set)
+        return b
+
+    add_row(grid, 0, _("Arka plan opaklığı"), scale("bg_opacity", 0, 100, "%"))
+    add_row(grid, 1, _("Yazı boyutu"), scale("font_size", 8, 48, " px"))
+    add_row(grid, 2, _("Kenar boşluğu"), scale("margin", 0, 200, " px"))
+    add_row(grid, 3, _("Yazı rengi"), color("text_color"))
+    add_row(grid, 4, _("Arka plan rengi"), color("bg_color"))
+
+    # Kaynak
+    box = page_src
+    header(_("Ne gösterilsin?"))
+    src_grid = Gtk.Grid(column_spacing=6, row_spacing=6,
+                        column_homogeneous=True)
+    src_btns = {}
+    group = None
+    short = {"app": _("Uygulama / Claude"), "file": _("Metin dosyası"),
+             "claude": _("Yapay zeka oturumu"), "command": _("Terminal komutu"),
+             "terminal": _("Konsole terminali")}
+    for i, (k, _name) in enumerate(SOURCES):
+        b = Gtk.RadioButton.new_with_label_from_widget(group, short[k])
+        b.set_mode(False)
+        group = group or b
+        src_btns[k] = b
+        src_grid.attach(b, i % 2, i // 2, 1, 1)
+    box.pack_start(src_grid, False, False, 0)
+
+    info = Gtk.Label(xalign=0, wrap=True, max_width_chars=50)
+    info.get_style_context().add_class("dim-label")
+    box.pack_start(info, False, False, 0)
+
+    header(_("Ayarlar"))
+    sg = Gtk.Grid(column_spacing=12, row_spacing=8)
+    box.pack_start(sg, False, False, 0)
+
+    chooser = Gtk.FileChooserButton(title=_("Gösterilecek dosyayı seçin"),
+                                    action=Gtk.FileChooserAction.OPEN)
+    for name, setup in ((_("Metin dosyaları"), lambda f: f.add_mime_type("text/*")),
+                        (_("Tüm dosyalar"), lambda f: f.add_pattern("*"))):
+        flt = Gtk.FileFilter()
+        flt.set_name(name)
+        setup(flt)
+        chooser.add_filter(flt)
+    if cfg.get("source_file"):
+        chooser.set_filename(os.path.expanduser(cfg["source_file"]))
+
+    def on_file_set(w):
+        if w.get_filename():
+            cfg["source_file"] = w.get_filename()
+            save()
+    chooser.connect("file-set", on_file_set)
+    file_lbl = add_row(sg, 1, _("Dosya"), chooser)
+
+    def on_agent(k):
+        cfg["agent"] = k
+        save()
+        st["preview"] = None
+    agent_box = radio_row(AGENTS, cfg.get("agent", "auto"), on_agent)
+    agent_lbl = add_row(sg, 6, _("Asistan"), agent_box)
+
+    # Konsole terminal listesi (açılır menü değil, liste)
+    term_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    term_list = Gtk.ListBox()
+    term_list.set_selection_mode(Gtk.SelectionMode.SINGLE)
+    term_frame = Gtk.Frame()
+    term_frame.add(term_list)
+    term_refresh = Gtk.Button(label=_("Terminal listesini yenile"))
+    term_box.pack_start(term_frame, False, False, 0)
+    term_box.pack_start(term_refresh, False, False, 0)
+    term_lbl = add_row(sg, 7, "Terminal", term_box)
+    term_lbl.set_valign(Gtk.Align.START)
+    term_state = {"bus": None, "building": False}
+
+    def fill_terminals(*_a):
+        term_state["building"] = True
+        for child in term_list.get_children():
+            term_list.remove(child)
+        try:
+            term_state["bus"] = term_state["bus"] or dbus_conn()
+            sessions = konsole_sessions(term_state["bus"])
+        except Exception:
+            sessions = []
+        items = [("auto", _("Otomatik (en son değişen terminal)"))]
+        items += [(s["key"], s["label"]) for s in sessions]
+        if not sessions:
+            items.append(("", _("Açık Konsole terminali bulunamadı")))
+        target = cfg.get("terminal_target", "auto")
+        for key, text in items:
+            r = Gtk.ListBoxRow()
+            r.key = key
+            lab = Gtk.Label(label=text, xalign=0)
+            lab.set_ellipsize(3)  # Pango.EllipsizeMode.END
+            lab.set_margin_start(8)
+            lab.set_margin_end(8)
+            lab.set_margin_top(4)
+            lab.set_margin_bottom(4)
+            r.add(lab)
+            r.set_sensitive(bool(key))
+            term_list.add(r)
+            if key == target:
+                term_list.select_row(r)
+        term_list.show_all()
+        term_state["building"] = False
+
+    def on_term_selected(_lb, row):
+        if term_state["building"] or row is None or not row.key:
+            return
+        cfg["terminal_target"] = row.key
+        save()
+        st["preview"] = None
+    term_list.connect("row-selected", on_term_selected)
+    term_refresh.connect("clicked", fill_terminals)
+    fill_terminals()
+
+    cmd_entry = Gtk.Entry(text=cfg.get("command", ""))
+    cmd_entry.set_placeholder_text(_("örn. sensors   veya   tmux capture-pane -p"))
+    cmd_apply = Gtk.Button(label=_("Uygula"))
+    cmd_box = Gtk.Box(spacing=6)
+    cmd_box.pack_start(cmd_entry, True, True, 0)
+    cmd_box.pack_start(cmd_apply, False, False, 0)
+
+    def on_cmd(_w):
+        cfg["command"] = cmd_entry.get_text()
+        save()
+    cmd_apply.connect("clicked", on_cmd)
+    cmd_entry.connect("activate", on_cmd)
+    cmd_lbl = add_row(sg, 2, _("Komut"), cmd_box)
+
+    int_spin = Gtk.SpinButton.new_with_range(0.5, 3600, 0.5)
+    int_spin.set_digits(1)
+    int_spin.set_value(float(cfg.get("interval", 2)))
+
+    def on_int(w):
+        cfg["interval"] = w.get_value()
+        save()
+    int_spin.connect("value-changed", on_int)
+    int_lbl = add_row(sg, 3, _("Yenileme (saniye)"), int_spin)
+
+    lines_spin = Gtk.SpinButton.new_with_range(0, 200, 1)
+    lines_spin.set_value(cfg.get("max_lines", 0))
+    lines_spin.set_tooltip_text(_("0 = tüm satırlar (yapay zeka ve terminal modunda 20)."))
+
+    def on_lines(w):
+        cfg["max_lines"] = int(w.get_value())
+        save()
+    lines_spin.connect("value-changed", on_lines)
+    lines_lbl = add_row(sg, 4, _("Son kaç satır (0 = tümü)"), lines_spin)
+
+    width_spin = Gtk.SpinButton.new_with_range(20, 200, 5)
+    width_spin.set_value(cfg.get("wrap_width", 70))
+
+    def on_width(w):
+        cfg["wrap_width"] = int(w.get_value())
+        save()
+    width_spin.connect("value-changed", on_width)
+    width_lbl = add_row(sg, 5, _("Satır genişliği (karakter)"), width_spin)
+
+    # Metin
+    box = page_txt
+    header(_("Ekrandaki metin"))
+    tv = Gtk.TextView(monospace=True, wrap_mode=Gtk.WrapMode.WORD_CHAR)
+    tv.set_left_margin(6)
+    tv.set_top_margin(6)
+    sw = Gtk.ScrolledWindow(min_content_height=200)
+    sw.set_shadow_type(Gtk.ShadowType.IN)
+    sw.add(tv)
+    box.pack_start(sw, True, True, 0)
+
+    btns = Gtk.Box(spacing=8)
+
+    def write_text(text):
+        with open(TEXT_FILE, "w") as f:
+            f.write(text)
+
+    def on_apply(_w):
+        buf = tv.get_buffer()
+        write_text(buf.get_text(buf.get_start_iter(), buf.get_end_iter(), False))
+
+    def on_clear(_w):
+        tv.get_buffer().set_text("")
+        write_text("")
+
+    def on_test(_w):
+        sample = _("Glance\nÖrnek metin 123\nFPS: 144")
+        tv.get_buffer().set_text(sample)
+        write_text(sample)
+
+    edit_btns = []
+    for text, cb in ((_("Göster"), on_apply), (_("Temizle"), on_clear),
+                     (_("Örnek metin"), on_test)):
+        b = Gtk.Button(label=text)
+        b.connect("clicked", cb)
+        btns.pack_start(b, True, True, 0)
+        edit_btns.append(b)
+
+    reset = Gtk.Button(label=_("Varsayılanlar"))
+
+    def on_reset(_w):
+        save_config(dict(DEFAULTS))
+        restart_settings()
+    reset.connect("clicked", on_reset)
+    btns.pack_start(reset, True, True, 0)
+    box.pack_start(btns, False, False, 0)
+
+    # Kısayollar
+    box = page_sc
+    header(_("Genel kısayollar"))
+    sc_grid = Gtk.Grid(column_spacing=10, row_spacing=10)
+    box.pack_start(sc_grid, False, False, 0)
+    sc_note = Gtk.Label(label=_(
+        "Kısayollar Glance çalışırken her yerde çalışır. KDE Sistem Ayarları → "
+        "Klavye → Kısayollar → Glance altından da değiştirilebilir."),
+        xalign=0, wrap=True, max_width_chars=50)
+    sc_note.get_style_context().add_class("dim-label")
+    box.pack_start(sc_note, False, False, 0)
+
+    sc_state = {"bus": None, "capturing": None, "rows": {}}
+
+    def sc_bus():
+        if sc_state["bus"] is None:
+            sc_state["bus"] = dbus_conn()
+        return sc_state["bus"]
+
+    def block_global(on):
+        try:
+            kga_call(sc_bus(), "blockGlobalShortcuts", (on,), "(b)")
+        except Exception:
+            pass
+
+    def update_sc_status(action):
+        rw = sc_state["rows"][action]
+        want = cfg["shortcuts"].get(action, "")
+        rw["btn"].set_label(want or _("Yok"))
+        rw["take"].hide()
+        rw["owner"] = None
+        if not want:
+            rw["status"].set_text("")
+            return False
+        if not running_pid():
+            rw["status"].set_text(_("Glance kapalı"))
+            return False
+        try:
+            cur = kga_current_keys(sc_bus(), action)
+        except Exception:
+            cur = []
+        owner = kga_owner(sc_bus(), qt_key(want))
+        if qt_key(want) in cur and not owner:
+            rw["status"].set_text(_("✓ Etkin"))
+            return False
+        if owner:
+            rw["status"].set_text(_("⚠ '%s' tarafından kullanılıyor") % owner[0])
+            rw["owner"] = owner[1]
+            rw["take"].show()
+        else:
+            rw["status"].set_text(_("⚠ Kaydedilemedi"))
+        return False
+
+    def set_shortcut(action, keystr):
+        cfg["shortcuts"][action] = keystr
+        save()
+        GLib.timeout_add(700, update_sc_status, action)
+
+    def stop_capture():
+        action = sc_state["capturing"]
+        if action:
+            sc_state["capturing"] = None
+            block_global(False)
+            update_sc_status(action)
+
+    def on_capture_key(_w, ev):
+        action = sc_state["capturing"]
+        if not action:
+            return False
+        name = Gdk.keyval_name(ev.keyval) or ""
+        if name in ("Escape",) and not (ev.state & Gtk.accelerator_get_default_mod_mask()):
+            stop_capture()
+            return True
+        if name == "BackSpace" and not (ev.state & Gtk.accelerator_get_default_mod_mask()):
+            sc_state["capturing"] = None
+            block_global(False)
+            set_shortcut(action, "")
+            update_sc_status(action)
+            return True
+        if name.startswith(("Shift", "Control", "Alt", "Super", "Meta", "Hyper",
+                            "ISO_Level", "Caps", "Num_Lock")):
+            return True  # yalnızca değiştirici tuş: devam et
+        # Shift'siz temel tuşu bul (Shift+5 → '%' değil '5')
+        km = Gdk.Keymap.get_for_display(Gdk.Display.get_default())
+        ok, kv, *_r = km.translate_keyboard_state(ev.hardware_keycode, 0, ev.group)
+        base = Gdk.keyval_name(kv) if ok else name
+        if base in GDK_NAMES:
+            key = GDK_NAMES[base]
+        elif re.fullmatch(r"F\d+", base or ""):
+            key = base
+        else:
+            ch = chr(Gdk.keyval_to_unicode(kv if ok else ev.keyval) or 0)
+            if not ch.strip():
+                return True
+            key = ch.upper()
+        mods = []
+        s = ev.state
+        if s & (Gdk.ModifierType.SUPER_MASK | Gdk.ModifierType.MOD4_MASK):
+            mods.append("Meta")
+        if s & Gdk.ModifierType.CONTROL_MASK:
+            mods.append("Ctrl")
+        if s & Gdk.ModifierType.MOD1_MASK:
+            mods.append("Alt")
+        if s & Gdk.ModifierType.SHIFT_MASK:
+            mods.append("Shift")
+        sc_state["capturing"] = None
+        block_global(False)
+        set_shortcut(action, "+".join(mods + [key]))
+        update_sc_status(action)
+        return True
+
+    win.connect("key-press-event", on_capture_key)
+    win.connect("focus-out-event", lambda *_a: stop_capture() or False)
+    win.connect("destroy", lambda *_a: sc_state["capturing"] and block_global(False))
+
+    for r, (action, friendly) in enumerate(SHORTCUT_ACTIONS):
+        lbl = Gtk.Label(label=_(friendly), xalign=0)
+        btn = Gtk.Button(label=cfg["shortcuts"].get(action) or _("Yok"))
+        btn.set_tooltip_text(_("Esc: iptal · Backspace: kısayolu kaldır"))
+        btn.set_hexpand(True)
+        clear = Gtk.Button.new_from_icon_name("edit-clear", Gtk.IconSize.BUTTON)
+        clear.set_tooltip_text(_("Kaldır"))
+        status = Gtk.Label(xalign=0, wrap=True, max_width_chars=40)
+        status.get_style_context().add_class("dim-label")
+        take = Gtk.Button(label=_("Devral"))
+        take.set_no_show_all(True)
+
+        def on_btn(_b, a=action):
+            stop_capture()
+            sc_state["capturing"] = a
+            block_global(True)
+            sc_state["rows"][a]["btn"].set_label(_("Tuş kombinasyonuna basın…"))
+            sc_state["rows"][a]["status"].set_text(
+                _("Esc: iptal · Backspace: kısayolu kaldır"))
+
+        def on_clear_sc(_b, a=action):
+            stop_capture()
+            set_shortcut(a, "")
+            update_sc_status(a)
+
+        def on_take(_b, a=action):
+            owner = sc_state["rows"][a]["owner"]
+            if owner:
+                try:
+                    kga_call(sc_bus(), "setForeignShortcutKeys", (owner, []),
+                             "(asa(ai))")
+                except Exception:
+                    pass
+                cfg["shortcut_rev"] = int(cfg.get("shortcut_rev") or 0) + 1
+                save()
+                GLib.timeout_add(700, update_sc_status, a)
+
+        btn.connect("clicked", on_btn)
+        clear.connect("clicked", on_clear_sc)
+        take.connect("clicked", on_take)
+        sc_grid.attach(lbl, 0, r * 2, 1, 1)
+        sc_grid.attach(btn, 1, r * 2, 1, 1)
+        sc_grid.attach(clear, 2, r * 2, 1, 1)
+        hb = Gtk.Box(spacing=8)
+        hb.pack_start(status, True, True, 0)
+        hb.pack_start(take, False, False, 0)
+        sc_grid.attach(hb, 1, r * 2 + 1, 2, 1)
+        sc_state["rows"][action] = {"btn": btn, "status": status, "take": take,
+                                    "owner": None}
+
+    INFO = {
+        "app": _("Buraya yazıp Göster'e basın. Claude terminalden 'glance yaz ...' "
+                 "ile buraya yazar."),
+        "file": _("Seçilen dosya her kaydedildiğinde ekrandaki yazı güncellenir. "
+                  "Metin kutusu yalnızca önizleme; dosyanızı değiştirmez."),
+        "claude": _("Claude Code, Codex veya OpenCode oturumunun son mesajları ve "
+                    "araç çağrıları canlı gösterilir. 'Otomatik' en son kullanılan "
+                    "asistanı takip eder."),
+        "command": _("Komut belirtilen aralıkla çalıştırılır, çıktısı gösterilir. "
+                     "Bir terminali yansıtmak için tmux içinde çalışın ve "
+                     "'tmux capture-pane -p -t OTURUM' yazın."),
+        "terminal": _("Açık bir Konsole sekmesinin ekranı, terminale hiçbir şey "
+                      "yazmadan doğrudan gösterilir. Yeni açtığınız terminaller "
+                      "için listeyi yenileyin."),
+    }
+
+    st = {"preview": None}
+
+    def update_ui():
+        t = cfg["source_type"]
+        vis = {file_lbl: t == "file", chooser: t == "file",
+               cmd_lbl: t == "command", cmd_box: t == "command",
+               int_lbl: t in ("command", "terminal"),
+               int_spin: t in ("command", "terminal"),
+               term_lbl: t == "terminal", term_box: t == "terminal",
+               lines_lbl: t != "app", lines_spin: t != "app",
+               width_lbl: t in ("claude", "terminal"),
+               width_spin: t in ("claude", "terminal"),
+               agent_lbl: t == "claude", agent_box: t == "claude"}
+        for w, v in vis.items():
+            w.set_visible(v)
+        tv.set_editable(t == "app")
+        for b in edit_btns:
+            b.set_sensitive(t == "app")
+        info.set_text(INFO[t])
+        st["preview"] = None
+
+    src_btns.get(cfg["source_type"], src_btns["app"]).set_active(True)
+    for k, b in src_btns.items():
+        def on_src(btn, key=k):
+            if btn.get_active():
+                cfg["source_type"] = key
+                save()
+                update_ui()
+        b.connect("toggled", on_src)
+
+    def preview_text():
+        t = cfg["source_type"]
+        if t == "app":
+            return None if tv.has_focus() else read_tail(TEXT_FILE)
+        if t == "file":
+            return last_lines(read_tail(os.path.expanduser(
+                cfg.get("source_file") or "")), int(cfg.get("max_lines") or 0))
+        if t == "claude":
+            return render_agent(agent_state(cfg)[0], cfg)
+        return None
+
+    tick = {"n": 0, "cfg_m": file_sig(CONFIG_FILE)}
+
+    def poll():
+        # Ayar dosyası dışarıdan (tepsi menüsü, KDE ayarları) değiştiyse senkronla
+        m = file_sig(CONFIG_FILE)
+        if m != tick["cfg_m"]:
+            tick["cfg_m"] = m
+            fresh = load_config()
+            if fresh["shortcuts"] != cfg["shortcuts"]:
+                cfg["shortcuts"] = fresh["shortcuts"]
+                for a in sc_state["rows"]:
+                    update_sc_status(a)
+            if fresh["source_type"] != cfg["source_type"]:
+                src_btns[fresh["source_type"]].set_active(True)
+        t = cfg["source_type"]
+        tick["n"] += 1
+        if t in ("command", "terminal"):
+            if st["preview"] is None or tick["n"] % max(
+                    1, int(float(cfg.get("interval") or 2) * 2)) == 0:
+                st["preview"] = "cmd"
+                if t == "command":
+                    text = run_command(cfg)
+                else:
+                    try:
+                        term_state["picker"] = (term_state.get("picker")
+                                                or TerminalPicker())
+                        text = term_state["picker"].pick(cfg)
+                    except Exception as e:
+                        text = _("Terminal okunamadı: %s") % e
+                tv.get_buffer().set_text(text)
+        else:
+            text = preview_text()
+            if text is not None and text != st["preview"]:
+                st["preview"] = text
+                tv.get_buffer().set_text(text)
+        switch.handler_block_by_func(on_switch)
+        switch.set_active(running_pid() is not None)
+        switch.handler_unblock_by_func(on_switch)
+        return True
+    GLib.timeout_add(500, poll)
+
+    win.show_all()
+    update_ui()
+    for a in sc_state["rows"]:
+        GLib.timeout_add(600, update_sc_status, a)
+    poll()
+    Gtk.main()
+
+
+def main():
+    args = sys.argv[1:]
+    cmd = args[0] if args else "ayarlar"
+    if cmd == "daemon":
+        daemon()
+    elif cmd in ("ayarlar", "settings"):
+        settings_app()
+    elif cmd in ("baslat", "start"):
+        print(_("Overlay başlatıldı.") if start_daemon() else _("Overlay zaten çalışıyor."))
+    elif cmd in ("yaz", "write"):
+        with open(TEXT_FILE, "w") as f:
+            f.write(" ".join(args[1:]) if len(args) > 1 else sys.stdin.read())
+    elif cmd in ("ekle", "append"):
+        with open(TEXT_FILE, "a") as f:
+            f.write(" ".join(args[1:]) + "\n")
+    elif cmd in ("sil", "clear"):
+        open(TEXT_FILE, "w").close()
+    elif cmd in ("goster-gizle", "toggle"):
+        pid = running_pid()
+        if pid:
+            os.kill(pid, signal.SIGUSR1)
+        else:
+            print(_("Overlay çalışmıyor."))
+    elif cmd in ("kaynak", "source") and len(args) > 1 and args[1] in dict(SOURCES):
+        cfg = load_config()
+        cfg["source_type"] = args[1]
+        save_config(cfg)
+        print(_("Kaynak:"), dict(SOURCES)[args[1]])
+    elif cmd in ("kapat", "quit", "stop"):
+        print(_("Overlay kapatıldı.") if stop_daemon() else _("Overlay çalışmıyor."))
+    else:
+        print(USAGE[LANG])
+
+
+if __name__ == "__main__":
+    main()

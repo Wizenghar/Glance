@@ -1,0 +1,122 @@
+# Glance
+
+Ekranın üstünde, tüm pencerelerin önünde duran yarı saydam bir yazı kutusu.
+FPS sayaçları gibi köşede durur, fare tıklamalarını alttaki pencereye geçirir.
+
+KDE Plasma (Wayland) için yazıldı; Bazzite / Fedora Kinoite üzerinde test edildi.
+
+## Ne gösterebilir?
+
+| Kaynak | Açıklama |
+|---|---|
+| **Uygulama / Claude** | Ayarlar penceresinden ya da `glance yaz` komutuyla yazılan metin |
+| **Metin dosyası** | Seçilen dosya her kaydedildiğinde güncellenir (son N satır seçilebilir) |
+| **Yapay zeka oturumu** | Claude Code, Codex veya OpenCode oturumunun son mesajları; *Otomatik* en son kullanılanı izler |
+| **Terminal komutu** | Bir komutu belirli aralıkla çalıştırıp çıktısını gösterir (`sensors`, `uptime`, `tmux capture-pane -p` …) |
+| **Konsole terminali** | Açık bir Konsole sekmesinin ekranını, terminale hiçbir şey yazmadan D-Bus üzerinden gösterir |
+
+## Kurulum
+
+```bash
+./install.sh
+```
+
+- `~/.local/bin/glance` bu klasördeki `glance` dosyasına bağlanır; projede yapılan
+  değişiklikler hemen geçerli olur (çalışan Glance'i yeniden başlatmak yeterli).
+- Uygulama menüsüne **Glance** kısayolu eklenir.
+
+Kaldırmak için `./uninstall.sh` (ayarlarla birlikte: `./uninstall.sh --hepsi`).
+
+### Gereksinimler
+
+- Python 3, PyGObject, GTK 3
+- `gtk-layer-shell` (pencereyi her şeyin üstünde tutmak için)
+- `libappindicator-gtk3` (sistem tepsisi simgesi; yoksa Glance simgesiz çalışır)
+- Konsole kaynağı için Konsole 23.08+ (`getAllDisplayedText` D-Bus metodu)
+
+## Kullanım
+
+```bash
+glance                      # ayarlar penceresi (Glance kapalıysa başlatır)
+glance baslat               # yalnızca overlay'i arka planda başlat
+glance yaz "metin"          # ekrandaki metni değiştir
+glance ekle "satır"         # alta satır ekle
+glance sil                  # metni temizle (kutu gizlenir)
+glance kaynak app|file|claude|command|terminal
+glance kapat                # Glance'i kapat
+```
+
+İngilizce komutlar da çalışır: `start`, `write`, `append`, `clear`, `toggle`,
+`source`, `quit`. Gizle/göster için: `glance goster-gizle` (ya da `glance toggle`).
+
+Glance çalışırken sistem tepsisinde bir simge görünür. Menüsünden ayarlar açılır,
+overlay geçici gizlenir, kaynak değiştirilir ya da Glance kapatılır.
+
+### Ayarlar penceresi
+
+- **Genel:** 9 konum (köşeler, kenar ortaları, ekran ortası), arka plan opaklığı,
+  yazı boyutu, kenar boşluğu, yazı ve arka plan rengi
+- **Kaynak:** gösterilecek kaynak ve ona ait seçenekler
+- **Metin:** ekrandaki metni yazma / önizleme
+- **Kısayollar:** genel klavye kısayolları (aşağıya bakın)
+- **Dil:** Otomatik (sistem dili), Türkçe veya English. Değişince Glance kendini
+  yeniden başlatır; tepsi menüsü ve KDE'deki kısayol adları da dile uyar.
+
+### Klavye kısayolları
+
+| Eylem | Varsayılan |
+|---|---|
+| Göster / gizle | `Meta+5` (Süper+5) |
+| Ayarları aç | — |
+| Sonraki kaynak | — |
+
+Kısayol düğmesine tıklayıp yeni tuş kombinasyonuna basın (Esc: iptal,
+Backspace: kaldır). Kısayollar KDE'nin KGlobalAccel servisine kaydedilir; Glance
+çalışırken her yerde çalışır ve *Sistem Ayarları → Klavye → Kısayollar → Glance*
+altından da değiştirilebilir. Seçilen tuş başka bir kısayolda kullanılıyorsa ayarlar
+penceresi uyarır ve **Devral** düğmesiyle tuş diğer kısayoldan alınabilir.
+
+> Plasma'da `Meta+5` varsayılan olarak *5. Görev Yöneticisi Girdisini Etkinleştir*
+> kısayoludur; Glance'te kullanmak için **Devral**'a basın.
+
+## Logo
+
+`assets/glance.svg` (uygulama simgesi) ve `assets/glance-symbolic.svg` (tek renkli
+tepsi simgesi; KDE `ColorScheme-Text` sınıfıyla panel rengine uyar). Logoyu Codex CLI
+tasarladı: göz, gözbebeği olarak yuvarlak kare ve köşedeki küçük kare
+(ekranın köşesindeki overlay kutusu).
+
+## Dosyalar
+
+| Yol | İçerik |
+|---|---|
+| `~/.config/glance.json` | Ayarlar |
+| `~/.cache/glance.txt` | *Uygulama* kaynağının metni |
+| `~/.cache/glance.pid` | Çalışan overlay'in süreç numarası |
+
+## Nasıl çalışır?
+
+- **Overlay:** `gtk-layer-shell` ile Wayland'in *overlay* katmanına yerleşen bir GTK
+  penceresi. Giriş bölgesi boş bırakıldığı için tıklamalar alttaki pencereye geçer.
+  Aynı anda yalnızca bir örnek çalışır (`flock`).
+- **Ayar değişiklikleri:** Overlay ayar dosyasını izler; ayarlar penceresindeki
+  değişiklikler anında uygulanır.
+- **Claude Code:** `~/.claude/projects/*/*.jsonl` konuşma kayıtları
+- **Codex:** `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`
+- **OpenCode:** `~/.local/share/opencode/opencode.db` (SQLite, salt okunur açılır)
+- **Konsole:** `org.kde.konsole-*` D-Bus servislerindeki
+  `org.kde.konsole.Session.getAllDisplayedText`
+
+## Bilinen sınırlamalar
+
+- Kısayollar yalnızca KDE Plasma'da ve Glance çalışırken etkindir.
+
+- Tam ekran (exclusive fullscreen) oyunlarda görünmeyebilir; pencereli / kenarlıksız
+  modda görünür. Oyun içi FPS için MangoHud kullanın.
+- Metin dosyası kaynağı, editör dosyayı **kaydettiğinde** güncellenir.
+- Konsole dışındaki terminaller için tmux + *Terminal komutu* kaynağı gerekir.
+- Claude Code / Codex / OpenCode kayıt biçimleri değişirse ilgili kaynak boş görünebilir.
+
+## Lisans
+
+MIT — ayrıntılar için [LICENSE](LICENSE) dosyasına bakın.
