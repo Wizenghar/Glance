@@ -23,6 +23,27 @@ Written for KDE Plasma (Wayland); tested on Bazzite / Fedora Kinoite.
 | **Terminal command** | Runs a command at an interval and shows its output (`sensors`, `uptime`, `tmux capture-pane -p` …) |
 | **Konsole terminal** | Mirrors an open Konsole tab over D-Bus, without typing anything into the terminal |
 
+### AI session extras
+
+Above the messages, Glance can show (each can be turned off in *Source → Extra info*):
+
+- **Status line:** whether the assistant is working, waiting for you or may need
+  approval; how full its context window is; and for Codex the 5-hour and weekly
+  usage limits.
+- **Other active sessions:** when more than one Claude Code / Codex / OpenCode session
+  changed in the last 30 minutes, a short list of all of them (`▸` marks the one shown).
+- **Highlight:** an orange frame around the box while the followed assistant is
+  waiting for you. It turns off after 1, 5 (default), 10 or 30 minutes.
+
+| | Waiting / working | Context fill | Usage limits |
+|---|---|---|---|
+| Claude Code | ✓ | ✓ (window size from the model name) | — (not stored locally) |
+| Codex | ✓ | ✓ | ✓ 5-hour and weekly |
+| OpenCode | ✓ | token count only | — |
+
+"May need approval" means a tool call has had no result for 15 seconds: either a
+permission prompt or a long-running command.
+
 ## Installation
 
 ```bash
@@ -134,6 +155,7 @@ temporary `HOME`, so no personal settings, sessions or terminal contents end up 
 - The text file source updates when the editor **saves** the file.
 - Terminals other than Konsole need tmux + the *Terminal command* source.
 - If the Claude Code / Codex / OpenCode log formats change, that source may appear empty.
+- Claude Code's usage limits aren't stored locally, so Glance can't show them.
 
 ## License
 

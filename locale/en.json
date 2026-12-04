@@ -103,5 +103,20 @@
  "Kaynak:": "Source:",
  "Overlay kapatıldı.": "Overlay stopped.",
  "Overlay çalışmıyor.": "Overlay is not running.",
- "__usage__": "Glance — on-screen overlay\n\nUsage:\n  glance                  open the settings window (also starts the overlay)\n  glance start            start the overlay in the background\n  glance write \"text\"     replace the text\n  glance append \"line\"    append a line\n  glance clear            clear the text (overlay hides)\n  glance toggle           show / hide the overlay\n  glance source app|file|claude|command|terminal\n  glance quit             stop the overlay\n\nTurkish commands also work: baslat, yaz, ekle, sil, goster-gizle, kaynak, kapat"
+ "__usage__": "Glance — on-screen overlay\n\nUsage:\n  glance                  open the settings window (also starts the overlay)\n  glance start            start the overlay in the background\n  glance write \"text\"     replace the text\n  glance append \"line\"    append a line\n  glance clear            clear the text (overlay hides)\n  glance toggle           show / hide the overlay\n  glance source app|file|claude|command|terminal\n  glance quit             stop the overlay\n\nTurkish commands also work: baslat, yaz, ekle, sil, goster-gizle, kaynak, kapat",
+ "Ek bilgiler": "Extra info",
+ "Durum satırı (bağlam doluluğu, limitler)": "Status line (context fill, limits)",
+ "Diğer etkin oturumları listele": "List other active sessions",
+ "Asistan sizi beklediğinde kutuyu vurgula": "Highlight the box when the assistant is waiting for you",
+ "çalışıyor": "working",
+ "sizi bekliyor": "waiting for you",
+ "onay bekliyor olabilir": "may need approval",
+ "boşta": "idle",
+ "bağlam %s/%s (%%%d)": "context %s/%s (%d%%)",
+ "bağlam %s": "context %s",
+ "%s limiti %%%d": "%s limit %d%%",
+ "%d sa": "%dh",
+ "%d gün": "%dd",
+ "Vurgu süresi": "Highlight for",
+ "%d dk": "%d min"
 }

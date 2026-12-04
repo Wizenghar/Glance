@@ -29,6 +29,23 @@ else:
 cfg = dict(g["DEFAULTS"]); cfg["wrap_width"] = 52
 text = g["render_entries"](entries, cfg)
 
+# Üstte oturum listesi: izlenen Claude oturumu bitti ve sizi bekliyor (kutu vurgulu)
+import time
+now = time.time()
+sessions = [
+    {"key": "a", "agent": "claude", "mtime": now - 4, "project": "webapp", "kind": "end",
+     "ctx": 182_000, "ctx_max": 1_000_000, "limits": []},
+    {"key": "b", "agent": "codex", "mtime": now - 2, "project": "api", "kind": "work",
+     "ctx": 61_000, "ctx_max": 475_000, "limits": [(300, 18), (10080, 6)]},
+    {"key": "c", "agent": "opencode", "mtime": now - 30, "project": "docs", "kind": "work",
+     "ctx": 9_300, "ctx_max": None, "limits": []},
+]
+header = []
+for i, sess in enumerate(sessions):
+    header += g["wrap"](g["status_line"](sess), cfg["wrap_width"],
+                        initial_indent="▸ " if i == 0 else "  ", subsequent_indent="    ")
+text = "\n".join(header) + "\n\n" + text
+
 W, H, M = 1280, 720, 20
 surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H)
 cr = cairo.Context(surf)
@@ -74,9 +91,11 @@ Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css,
 css.load_from_data(("""
     label { background-color: rgba(10,10,15,%.2f); color: %s; font-family: monospace;
             font-size: %dpx; font-weight: bold; padding: 8px 12px; border-radius: 6px; }
+    label.alert { border: 3px solid rgb(255,179,71); padding: 5px 9px; }
 """ % (cfg["bg_opacity"] / 100, cfg["text_color"], cfg["font_size"])).encode())
 ow = Gtk.OffscreenWindow()
 label = Gtk.Label(label=text, xalign=0)
+label.get_style_context().add_class("alert")
 ow.add(label); ow.show_all()
 while Gtk.events_pending(): Gtk.main_iteration()
 a = label.get_allocation()

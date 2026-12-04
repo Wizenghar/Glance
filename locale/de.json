@@ -103,5 +103,20 @@
  "Kaynak:": "Quelle:",
  "Overlay kapatıldı.": "Overlay beendet.",
  "Overlay çalışmıyor.": "Overlay läuft nicht.",
- "__usage__": "Glance — Bildschirm-Overlay\n\nVerwendung:\n  glance                  Einstellungsfenster öffnen (startet auch das Overlay)\n  glance start            Overlay im Hintergrund starten\n  glance write \"Text\"     Text ersetzen\n  glance append \"Zeile\"   Zeile anhängen\n  glance clear            Text leeren (Overlay wird ausgeblendet)\n  glance toggle           Overlay anzeigen / ausblenden\n  glance source app|file|claude|command|terminal\n  glance quit             Overlay beenden\n\nTürkische Befehle funktionieren auch: baslat, yaz, ekle, sil, goster-gizle, kaynak, kapat"
+ "__usage__": "Glance — Bildschirm-Overlay\n\nVerwendung:\n  glance                  Einstellungsfenster öffnen (startet auch das Overlay)\n  glance start            Overlay im Hintergrund starten\n  glance write \"Text\"     Text ersetzen\n  glance append \"Zeile\"   Zeile anhängen\n  glance clear            Text leeren (Overlay wird ausgeblendet)\n  glance toggle           Overlay anzeigen / ausblenden\n  glance source app|file|claude|command|terminal\n  glance quit             Overlay beenden\n\nTürkische Befehle funktionieren auch: baslat, yaz, ekle, sil, goster-gizle, kaynak, kapat",
+ "Ek bilgiler": "Zusatzinfos",
+ "Durum satırı (bağlam doluluğu, limitler)": "Statuszeile (Kontextfüllung, Limits)",
+ "Diğer etkin oturumları listele": "Andere aktive Sitzungen auflisten",
+ "Asistan sizi beklediğinde kutuyu vurgula": "Rahmen hervorheben, wenn der Assistent auf Sie wartet",
+ "çalışıyor": "arbeitet",
+ "sizi bekliyor": "wartet auf Sie",
+ "onay bekliyor olabilir": "braucht evtl. Freigabe",
+ "boşta": "inaktiv",
+ "bağlam %s/%s (%%%d)": "Kontext %s/%s (%d %%)",
+ "bağlam %s": "Kontext %s",
+ "%s limiti %%%d": "%s-Limit %d %%",
+ "%d sa": "%d Std.",
+ "%d gün": "%d T.",
+ "Vurgu süresi": "Hervorheben für",
+ "%d dk": "%d Min."
 }

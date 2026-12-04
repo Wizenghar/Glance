@@ -14,6 +14,7 @@ import subprocess
 import sys
 import textwrap
 import threading
+import time
 import unicodedata
 
 TEXT_FILE = os.path.expanduser("~/.cache/glance.txt")
@@ -39,6 +40,10 @@ DEFAULTS = {
     "max_lines": 0,         # 0 = tümü (claude/terminal modunda 0 → 20)
     "wrap_width": 70,
     "agent": "auto",        # auto | claude | codex | opencode
+    "agent_status": True,       # yapay zeka: durum satırı (bağlam, limitler)
+    "agent_sessions": True,     # yapay zeka: diğer etkin oturumların listesi
+    "agent_alert": True,        # yapay zeka: asistan beklerken kutuyu vurgula
+    "agent_alert_minutes": 5,   # vurgu, bekleme başladıktan bu kadar dakika sonra söner
     "terminal_target": "auto",  # auto | "<dbus servisi>|/Sessions/N"
     "shortcuts": {"toggle": "Meta+Ctrl+G", "settings": "Meta+Ctrl+O",
                   "next_source": "Ctrl+Shift+Up"},
@@ -295,6 +300,13 @@ def disp_width(s):
     return sum(_cw(c) for c in s)
 
 
+_WS = "\t\n\x0b\x0c\r "   # textwrap gibi: bölünmez boşluk (U+00A0) bölme noktası değil
+
+
+def _is_ws(tok):
+    return all(c in _WS for c in tok)
+
+
 def wrap(text, width, initial_indent="", subsequent_indent="", **kw):
     """textwrap.wrap gibi; geniş (CJK) karakter varsa sütun genişliğine göre böler."""
     if all(_cw(c) == 1 for c in text):
@@ -303,7 +315,7 @@ def wrap(text, width, initial_indent="", subsequent_indent="", **kw):
     keep_ws = kw.get("drop_whitespace") is False
     tokens, cur_tok = [], ""
     for ch in text:   # boşluk dizileri, Latin sözcükler ve tek tek geniş karakterler
-        kind = "s" if ch.isspace() else ("w" if _cw(ch) == 2 else "n")
+        kind = "s" if ch in _WS else ("w" if _cw(ch) == 2 else "n")
         if cur_tok and (kind == "w" or kind != prev or prev == "w"):
             tokens.append(cur_tok)
             cur_tok = ""
@@ -314,14 +326,14 @@ def wrap(text, width, initial_indent="", subsequent_indent="", **kw):
     lines, line = [], initial_indent
     base = len(initial_indent)
     for tok in tokens:
-        if tok.isspace() and not keep_ws and len(line) == base:
+        if _is_ws(tok) and not keep_ws and len(line) == base:
             continue                      # satır başındaki boşluğu at
         while disp_width(line) + disp_width(tok) > width and len(line) > base:
             if disp_width(tok) <= width - len(subsequent_indent):
                 lines.append(line if keep_ws else line.rstrip())
                 line = base_line = subsequent_indent
                 base = len(base_line)
-                if tok.isspace() and not keep_ws:
+                if _is_ws(tok) and not keep_ws:
                     tok = ""
                 break
             # satırdan uzun sözcük: sığan kadarını koy
@@ -651,6 +663,7 @@ def render_entries(entries, cfg):
 
 
 def render_agent(agent, cfg):
+    """(metin, vurgu) döndürür; vurgu = asistan sizi bekliyor."""
     if agent == "claude":
         p = latest_transcript()
         entries = claude_entries(p) if p else None
@@ -660,10 +673,271 @@ def render_agent(agent, cfg):
     else:
         entries = opencode_entries()
     if entries is None:
-        return _("%s oturumu bulunamadı.") % AGENT_NAMES[agent]
-    if not entries:
-        return _("%s: henüz mesaj yok.") % AGENT_NAMES[agent]
-    return render_entries(entries, cfg)
+        body = _("%s oturumu bulunamadı.") % AGENT_NAMES[agent]
+    elif not entries:
+        body = _("%s: henüz mesaj yok.") % AGENT_NAMES[agent]
+    else:
+        body = render_entries(entries, cfg)
+    try:
+        header, alert = agent_header(agent, cfg)
+    except Exception:          # durum okunamazsa mesajlar yine görünsün
+        header, alert = "", False
+    return (header + "\n\n" + body if header else body), alert
+
+
+# ------------------------------------------------- oturum durumu (bekleme, bağlam)
+ACTIVE_WINDOW = 30 * 60   # bu kadar saniyedir değişmeyen oturum "boşta" sayılır
+PENDING_AFTER = 15        # araç çağrısı bu kadar saniye yanıtsızsa onay bekliyor olabilir
+_RAW_CACHE = {}
+
+
+def _cached(key, sig, fn):
+    hit = _RAW_CACHE.get(key)
+    if hit and hit[0] == sig:
+        return hit[1]
+    raw = fn()
+    _RAW_CACHE[key] = (sig, raw)
+    return raw
+
+
+def claude_ctx_window(model):
+    """Claude Code kayıtlarında pencere boyutu yok; modelden çıkar.
+    Opus/Sonnet 4.6 ve sonrası ile 5. nesil: 1M; Haiku 4.5 ve daha eskiler: 200K."""
+    m = re.search(r"(opus|sonnet|haiku|fable|mythos)-(\d+)(?:-(\d+))?", model or "")
+    if not m:
+        return None
+    fam, major, minor = m.group(1), int(m.group(2)), int(m.group(3) or 0)
+    if minor > 20:             # tarih eki (ör. claude-3-5-sonnet-20241022 değil, -4-20250514)
+        minor = 0
+    if (major, minor) < (4, 6) or (fam == "haiku" and major < 5):
+        return 200_000
+    return 1_000_000
+
+
+def _claude_raw(path):
+    raw = {"cwd": "", "kind": None, "ctx": 0, "model": ""}
+    for line in read_tail(path, 400_000).splitlines():
+        try:
+            d = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if d.get("cwd"):
+            raw["cwd"] = d["cwd"]
+        t = d.get("type")
+        if t not in ("user", "assistant") or d.get("isMeta") or d.get("isSidechain"):
+            continue
+        msg = d.get("message") or {}
+        c = msg.get("content")
+        if t == "assistant":
+            u = msg.get("usage") or {}
+            if u:
+                raw["ctx"] = sum(int(u.get(k) or 0) for k in (
+                    "input_tokens", "cache_creation_input_tokens",
+                    "cache_read_input_tokens", "output_tokens"))
+            raw["model"] = msg.get("model") or raw["model"]
+            stop = msg.get("stop_reason")
+            has_tool = isinstance(c, list) and any(
+                isinstance(x, dict) and x.get("type") == "tool_use" for x in c)
+            raw["kind"] = ("tool" if stop == "tool_use" or has_tool
+                           else "end" if stop == "end_turn" else "work")
+        else:
+            text = c if isinstance(c, str) else "\n".join(
+                x.get("text", "") for x in c if isinstance(x, dict)) \
+                if isinstance(c, list) else ""
+            raw["kind"] = "end" if "[Request interrupted by user" in text else "work"
+    return raw
+
+
+def claude_status(path):
+    if not path:
+        return None
+    raw = _cached(path, file_sig(path), lambda: _claude_raw(path))
+    return {"key": path, "agent": "claude", "mtime": mtime_of(path),
+            "project": os.path.basename(raw["cwd"].rstrip("/")), "kind": raw["kind"],
+            "ctx": raw["ctx"], "ctx_max": claude_ctx_window(raw["model"]), "limits": []}
+
+
+def _codex_raw(path):
+    raw = {"cwd": "", "kind": None, "ctx": 0, "ctx_max": None, "limits": []}
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            meta = json.loads(f.readline() or "{}")
+        raw["cwd"] = (meta.get("payload") or {}).get("cwd") or ""
+    except (OSError, ValueError):
+        pass
+    for line in read_tail(path, 400_000).splitlines():
+        try:
+            d = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        p = d.get("payload") or {}
+        pt = p.get("type") or ""
+        if d.get("type") == "event_msg":
+            if pt == "task_started":
+                raw["kind"] = "work"
+            elif pt in ("task_complete", "turn_aborted"):
+                raw["kind"] = "end"
+            elif "approval_request" in pt:
+                raw["kind"] = "approval"
+            elif pt == "token_count":
+                info = p.get("info") or {}
+                last = info.get("last_token_usage") or {}
+                if last:
+                    raw["ctx"] = int(last.get("input_tokens") or 0) + \
+                        int(last.get("output_tokens") or 0)
+                raw["ctx_max"] = info.get("model_context_window") or raw["ctx_max"]
+                rl = p.get("rate_limits") or {}
+                lims = []
+                for k in ("primary", "secondary"):
+                    r = rl.get(k) or {}
+                    if r.get("window_minutes") and r.get("used_percent") is not None:
+                        lims.append((int(r["window_minutes"]), float(r["used_percent"])))
+                raw["limits"] = lims or raw["limits"]
+        elif d.get("type") == "response_item" and raw["kind"] != "end":
+            if pt.endswith("_call"):
+                raw["kind"] = "tool"
+            elif pt.endswith("_call_output"):
+                raw["kind"] = "work"
+    return raw
+
+
+def codex_status(path):
+    if not path:
+        return None
+    raw = _cached(path, file_sig(path), lambda: _codex_raw(path))
+    return {"key": path, "agent": "codex", "mtime": mtime_of(path),
+            "project": os.path.basename(raw["cwd"].rstrip("/")), "kind": raw["kind"],
+            "ctx": raw["ctx"], "ctx_max": raw["ctx_max"], "limits": raw["limits"]}
+
+
+def opencode_statuses(since=None, limit=6):
+    import sqlite3
+    if not os.path.exists(OPENCODE_DB):
+        return []
+    out = []
+    try:
+        con = sqlite3.connect("file:%s?mode=ro" % OPENCODE_DB, uri=True, timeout=1)
+        q = ("SELECT id, directory, time_updated, time_busy, time_idle FROM session_v2 "
+             "WHERE parent_id IS NULL %s ORDER BY time_updated DESC LIMIT ?"
+             % ("AND time_updated >= ?" if since else ""))
+        rows = con.execute(q, ((int(since * 1000), limit) if since else (limit,))).fetchall()
+        for sid, directory, updated, busy, idle in rows:
+            ctx = 0
+            m = con.execute("SELECT data FROM session_message WHERE session_id=? AND "
+                            "type='assistant' ORDER BY seq DESC LIMIT 1", (sid,)).fetchone()
+            if m:
+                try:
+                    tk = json.loads(m[0]).get("tokens") or {}
+                    cache = tk.get("cache") or {}
+                    ctx = sum(int(v or 0) for v in (
+                        tk.get("input"), tk.get("output"),
+                        cache.get("read"), cache.get("write")))
+                except (ValueError, AttributeError):
+                    pass
+            out.append({"key": "opencode:" + sid, "agent": "opencode",
+                        "mtime": (updated or 0) / 1000,
+                        "project": os.path.basename((directory or "").rstrip("/")),
+                        "kind": "work" if (busy or 0) > (idle or 0) else "end",
+                        "ctx": ctx, "ctx_max": None, "limits": []})
+        con.close()
+    except sqlite3.Error:
+        pass
+    return out
+
+
+def session_state(s, now=None):
+    idle = (now or time.time()) - s["mtime"]
+    if idle > ACTIVE_WINDOW:
+        return "idle"
+    if s["kind"] == "end":
+        return "waiting"
+    if s["kind"] == "approval" or (s["kind"] == "tool" and idle > PENDING_AFTER):
+        return "pending"
+    return "working"
+
+
+def followed_status(agent):
+    if agent == "claude":
+        return claude_status(latest_transcript())
+    if agent == "codex":
+        return codex_status(latest_codex())
+    oc = opencode_statuses(limit=1)
+    return oc[0] if oc else None
+
+
+def active_sessions():
+    since = time.time() - ACTIVE_WINDOW
+    out = []
+    for p in glob.glob(os.path.join(CLAUDE_PROJECTS, "*", "*.jsonl")):
+        if mtime_of(p) >= since:
+            out.append(claude_status(p))
+    for p in glob.glob(os.path.join(CODEX_SESSIONS, "*", "*", "*", "rollout-*.jsonl")):
+        if mtime_of(p) >= since:
+            out.append(codex_status(p))
+    out += opencode_statuses(since=since)
+    return sorted((s for s in out if s), key=lambda s: -s["mtime"])
+
+
+def fmt_tokens(n):
+    if n >= 1_000_000:
+        return ("%.1fM" % (n / 1e6)).replace(".0M", "M")
+    if n >= 10_000:
+        return "%dk" % round(n / 1000)
+    if n >= 1000:
+        return "%.1fk" % (n / 1000)
+    return str(n)
+
+
+def status_line(s):
+    icon = {"working": "●", "waiting": "⏳", "pending": "⚠", "idle": "○"}
+    words = {"working": _("çalışıyor"), "waiting": _("sizi bekliyor"),
+             "pending": _("onay bekliyor olabilir"), "idle": _("boşta")}
+    st = session_state(s)
+    name = {"claude": "Claude", "codex": "Codex", "opencode": "OpenCode"}[s["agent"]]
+    parts = ["%s %s" % (icon[st], name) + (" · " + s["project"] if s["project"] else ""),
+             words[st]]
+    if s["ctx"]:
+        if s["ctx_max"]:
+            parts.append(_("bağlam %s/%s (%%%d)") % (
+                fmt_tokens(s["ctx"]), fmt_tokens(s["ctx_max"]),
+                round(100 * s["ctx"] / s["ctx_max"])))
+        else:
+            parts.append(_("bağlam %s") % fmt_tokens(s["ctx"]))
+    for minutes, pct in s["limits"]:
+        span = (_("%d gün") % (minutes // 1440) if minutes % 1440 == 0
+                else _("%d sa") % round(minutes / 60))
+        parts.append(_("%s limiti %%%d") % (span, round(pct)))
+    # parçalar kendi içinde bölünmesin (ör. "7 gün"), satır yalnızca " · " ayraçlarında kırılsın
+    # ayraç "\u00a0· ": satır "·" ile başlamasın, noktadan sonra kırılsın
+    return "\u00a0· ".join([parts[0]] + [x.replace(" ", "\u00a0") for x in parts[1:]])
+
+
+def agent_header(agent, cfg):
+    """Mesajların üstüne konan durum satırı / oturum listesi ve vurgu bilgisi."""
+    want_status = cfg.get("agent_status", True)
+    want_list = cfg.get("agent_sessions", True)
+    want_alert = cfg.get("agent_alert", True)
+    if not (want_status or want_list or want_alert):
+        return "", False
+    width = int(cfg.get("wrap_width") or 70)
+    followed = followed_status(agent)
+    sessions = active_sessions() if want_list else []
+    if followed and sessions and all(x["key"] != followed["key"] for x in sessions):
+        sessions.insert(0, followed)       # izlenen oturum boşta olsa da listede kalsın
+    lines = []
+    if len(sessions) >= 2:
+        for s in sessions[:6]:
+            mark = "▸ " if followed and s["key"] == followed["key"] else "  "
+            lines += wrap(status_line(s), width, initial_indent=mark,
+                          subsequent_indent="    ")
+    elif want_status and followed:
+        lines += wrap(status_line(followed), width, subsequent_indent="  ")
+    # Vurgu yalnızca izlenen oturum için; diğerleri listede ⏳ simgesiyle görünür
+    minutes = float(cfg.get("agent_alert_minutes") or 5)
+    alert = bool(want_alert and followed
+                 and session_state(followed) in ("waiting", "pending")
+                 and time.time() - followed["mtime"] <= minutes * 60)
+    return "\n".join(lines), alert
 
 
 def claude_entries(path):
@@ -817,6 +1091,11 @@ def daemon():
                 font-weight: bold;
                 padding: 8px 12px;
                 border-radius: 6px;
+                border: 0 solid transparent;
+            }
+            label.alert {
+                border: 3px solid rgb(255,179,71);
+                padding: 5px 9px;
             }
         """ % (bg_css, cfg["text_color"], int(cfg["font_size"]))).encode())
         win.resize(1, 1)
@@ -825,10 +1104,13 @@ def daemon():
              "shown": None, "hidden": False, "sc_sig": None}
     wake = threading.Event()
 
-    def show_text(text, force=False):
-        if text == state["shown"] and not force:
+    def show_text(text, force=False, alert=False):
+        if text == state["shown"] and alert == state.get("alert") and not force:
             return False
         state["shown"] = text
+        state["alert"] = alert
+        sc = label.get_style_context()
+        (sc.add_class if alert else sc.remove_class)("alert")
         if state["hidden"]:
             win.hide()
         elif text.strip():
@@ -854,7 +1136,7 @@ def daemon():
 
     def set_hidden(hidden):
         state["hidden"] = hidden
-        show_text(state["shown"] or "", force=True)
+        show_text(state["shown"] or "", force=True, alert=state.get("alert", False))
         vis = tray["vis"]
         if vis and vis.get_active() == hidden:
             tray["updating"] = True
@@ -986,10 +1268,15 @@ def daemon():
             return True  # arka plan iş parçacığı halleder
         if st == "claude":
             agent, sig = agent_state(cfg)
-            m = (st, agent, sig)
+            extras = (cfg.get("agent_status"), cfg.get("agent_sessions"),
+                      cfg.get("agent_alert"))
+            # durum zamanla da değişir (onay bekleme, diğer oturumlar): 2 sn'de bir yenile
+            tick = int(time.time() // 2) if any(extras) else 0
+            m = (st, agent, sig, extras, tick)
             if m != state["src_m"]:
                 state["src_m"] = m
-                show_text(render_agent(agent, cfg))
+                text, alert = render_agent(agent, cfg)
+                show_text(text, alert=alert)
             return True
         if st == "file":
             path = os.path.expanduser(cfg.get("source_file") or "")
@@ -1281,6 +1568,42 @@ def settings_app():
         st["preview"] = None
     agent_box = radio_row(AGENTS, cfg.get("agent", "auto"), on_agent)
     agent_lbl = add_row(sg, 6, _("Asistan"), agent_box)
+
+    extra_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+    for key, text in (
+            ("agent_status", _("Durum satırı (bağlam doluluğu, limitler)")),
+            ("agent_sessions", _("Diğer etkin oturumları listele")),
+            ("agent_alert", _("Asistan sizi beklediğinde kutuyu vurgula"))):
+        cb = Gtk.CheckButton(active=bool(cfg.get(key, True)))
+        cb.add(Gtk.Label(label=text, xalign=0, wrap=True, max_width_chars=40))
+
+        def on_extra(b, k=key):
+            cfg[k] = b.get_active()
+            save()
+            st["preview"] = None
+        cb.connect("toggled", on_extra)
+        extra_box.pack_start(cb, False, False, 0)
+        if key == "agent_alert":
+            alert_cb = cb
+    # Vurgu süresi: bekleme başladıktan kaç dakika sonra çerçeve sönsün
+    ALERT_MINUTES = [1, 5, 10, 30]
+    cur_min = cfg.get("agent_alert_minutes", 5)
+
+    def on_alert_minutes(k):
+        cfg["agent_alert_minutes"] = k
+        save()
+        st["preview"] = None
+    alert_row = Gtk.Box(spacing=8)
+    alert_row.set_margin_start(26)
+    alert_row.pack_start(Gtk.Label(label=_("Vurgu süresi"), xalign=0), False, False, 0)
+    alert_row.pack_start(radio_row([(m, _("%d dk") % m) for m in ALERT_MINUTES],
+                                   cur_min if cur_min in ALERT_MINUTES else 5,
+                                   on_alert_minutes), True, True, 0)
+    alert_row.set_sensitive(alert_cb.get_active())
+    alert_cb.connect("toggled", lambda b: alert_row.set_sensitive(b.get_active()))
+    extra_box.pack_start(alert_row, False, False, 0)
+    extra_lbl = add_row(sg, 8, _("Ek bilgiler"), extra_box)
+    extra_lbl.set_valign(Gtk.Align.START)
 
     # Konsole terminal listesi (açılır menü değil, liste)
     term_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
@@ -1645,7 +1968,8 @@ def settings_app():
                lines_lbl: t != "app", lines_spin: t != "app",
                width_lbl: t in ("claude", "terminal"),
                width_spin: t in ("claude", "terminal"),
-               agent_lbl: t == "claude", agent_box: t == "claude"}
+               agent_lbl: t == "claude", agent_box: t == "claude",
+               extra_lbl: t == "claude", extra_box: t == "claude"}
         for w, v in vis.items():
             w.set_visible(v)
         tv.set_editable(t == "app")
@@ -1671,7 +1995,7 @@ def settings_app():
             return last_lines(read_tail(os.path.expanduser(
                 cfg.get("source_file") or "")), int(cfg.get("max_lines") or 0))
         if t == "claude":
-            return render_agent(agent_state(cfg)[0], cfg)
+            return render_agent(agent_state(cfg)[0], cfg)[0]
         return None
 
     tick = {"n": 0, "cfg_m": file_sig(CONFIG_FILE)}

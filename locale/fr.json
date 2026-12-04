@@ -103,5 +103,20 @@
  "Kaynak:": "Source :",
  "Overlay kapatıldı.": "Overlay arrêté.",
  "Overlay çalışmıyor.": "L'overlay n'est pas en cours d'exécution.",
- "__usage__": "Glance — overlay à l'écran\n\nUtilisation :\n  glance                  ouvre la fenêtre des paramètres (démarre aussi l'overlay)\n  glance start            démarre l'overlay en arrière-plan\n  glance write \"texte\"    remplace le texte\n  glance append \"ligne\"   ajoute une ligne\n  glance clear            efface le texte (l'overlay se masque)\n  glance toggle           affiche / masque l'overlay\n  glance source app|file|claude|command|terminal\n  glance quit             arrête l'overlay\n\nLes commandes en turc fonctionnent aussi : baslat, yaz, ekle, sil, goster-gizle, kaynak, kapat"
+ "__usage__": "Glance — overlay à l'écran\n\nUtilisation :\n  glance                  ouvre la fenêtre des paramètres (démarre aussi l'overlay)\n  glance start            démarre l'overlay en arrière-plan\n  glance write \"texte\"    remplace le texte\n  glance append \"ligne\"   ajoute une ligne\n  glance clear            efface le texte (l'overlay se masque)\n  glance toggle           affiche / masque l'overlay\n  glance source app|file|claude|command|terminal\n  glance quit             arrête l'overlay\n\nLes commandes en turc fonctionnent aussi : baslat, yaz, ekle, sil, goster-gizle, kaynak, kapat",
+ "Ek bilgiler": "Infos supplémentaires",
+ "Durum satırı (bağlam doluluğu, limitler)": "Ligne d'état (contexte utilisé, limites)",
+ "Diğer etkin oturumları listele": "Lister les autres sessions actives",
+ "Asistan sizi beklediğinde kutuyu vurgula": "Mettre le cadre en évidence quand l'assistant vous attend",
+ "çalışıyor": "en cours",
+ "sizi bekliyor": "vous attend",
+ "onay bekliyor olabilir": "attend peut-être une validation",
+ "boşta": "inactif",
+ "bağlam %s/%s (%%%d)": "contexte %s/%s (%d %%)",
+ "bağlam %s": "contexte %s",
+ "%s limiti %%%d": "limite %s %d %%",
+ "%d sa": "%d h",
+ "%d gün": "%d j",
+ "Vurgu süresi": "Mise en évidence",
+ "%d dk": "%d min"
 }

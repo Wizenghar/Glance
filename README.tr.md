@@ -23,6 +23,27 @@ KDE Plasma (Wayland) için yazıldı; Bazzite / Fedora Kinoite üzerinde test ed
 | **Terminal komutu** | Bir komutu belirli aralıkla çalıştırıp çıktısını gösterir (`sensors`, `uptime`, `tmux capture-pane -p` …) |
 | **Konsole terminali** | Açık bir Konsole sekmesinin ekranını, terminale hiçbir şey yazmadan D-Bus üzerinden gösterir |
 
+### Yapay zeka oturumu ek bilgileri
+
+Glance mesajların üstünde şunları gösterebilir (her biri *Kaynak → Ek bilgiler*'den
+kapatılabilir):
+
+- **Durum satırı:** asistan çalışıyor mu, sizi mi bekliyor, onay mı bekliyor olabilir;
+  bağlam penceresinin ne kadarı dolu; Codex için 5 saatlik ve haftalık kullanım limitleri.
+- **Diğer etkin oturumlar:** son 30 dakikada değişen birden fazla Claude Code / Codex /
+  OpenCode oturumu varsa hepsinin kısa listesi (`▸` gösterilen oturumu işaretler).
+- **Vurgu:** izlenen asistan sizi beklerken kutunun çevresinde turuncu çerçeve.
+  1, 5 (varsayılan), 10 ya da 30 dakika sonra söner.
+
+| | Bekliyor / çalışıyor | Bağlam doluluğu | Kullanım limiti |
+|---|---|---|---|
+| Claude Code | ✓ | ✓ (pencere boyutu model adından) | — (yerelde kayıtlı değil) |
+| Codex | ✓ | ✓ | ✓ 5 saatlik ve haftalık |
+| OpenCode | ✓ | yalnızca token sayısı | — |
+
+"Onay bekliyor olabilir", bir araç çağrısının 15 saniyedir sonuç vermediği anlamına
+gelir: ya bir izin sorusu ya da uzun süren bir komut.
+
 ## Kurulum
 
 ```bash
@@ -133,6 +154,7 @@ içeriği girmez.
 - Metin dosyası kaynağı, editör dosyayı **kaydettiğinde** güncellenir.
 - Konsole dışındaki terminaller için tmux + *Terminal komutu* kaynağı gerekir.
 - Claude Code / Codex / OpenCode kayıt biçimleri değişirse ilgili kaynak boş görünebilir.
+- Claude Code'un kullanım limitleri yerelde kayıtlı olmadığı için Glance bunları gösteremez.
 
 ## Lisans
 

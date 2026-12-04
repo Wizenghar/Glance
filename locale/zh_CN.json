@@ -103,5 +103,20 @@
  "Kaynak:": "来源：",
  "Overlay kapatıldı.": "悬浮层已停止。",
  "Overlay çalışmıyor.": "悬浮层未运行。",
- "__usage__": "Glance — 屏幕悬浮层\n\n用法：\n  glance                  打开设置窗口（同时启动悬浮层）\n  glance start            在后台启动悬浮层\n  glance write \"文本\"     替换文本\n  glance append \"行\"      追加一行\n  glance clear            清除文本（悬浮层会隐藏）\n  glance toggle           显示 / 隐藏悬浮层\n  glance source app|file|claude|command|terminal\n  glance quit             停止悬浮层\n\n也可以使用土耳其语命令：baslat, yaz, ekle, sil, goster-gizle, kaynak, kapat"
+ "__usage__": "Glance — 屏幕悬浮层\n\n用法：\n  glance                  打开设置窗口（同时启动悬浮层）\n  glance start            在后台启动悬浮层\n  glance write \"文本\"     替换文本\n  glance append \"行\"      追加一行\n  glance clear            清除文本（悬浮层会隐藏）\n  glance toggle           显示 / 隐藏悬浮层\n  glance source app|file|claude|command|terminal\n  glance quit             停止悬浮层\n\n也可以使用土耳其语命令：baslat, yaz, ekle, sil, goster-gizle, kaynak, kapat",
+ "Ek bilgiler": "附加信息",
+ "Durum satırı (bağlam doluluğu, limitler)": "状态行（上下文占用、限额）",
+ "Diğer etkin oturumları listele": "列出其他活动会话",
+ "Asistan sizi beklediğinde kutuyu vurgula": "助手等待你时高亮边框",
+ "çalışıyor": "工作中",
+ "sizi bekliyor": "等你回复",
+ "onay bekliyor olabilir": "可能在等待批准",
+ "boşta": "空闲",
+ "bağlam %s/%s (%%%d)": "上下文 %s/%s（%d%%）",
+ "bağlam %s": "上下文 %s",
+ "%s limiti %%%d": "%s 限额 %d%%",
+ "%d sa": "%d 小时",
+ "%d gün": "%d 天",
+ "Vurgu süresi": "高亮时长",
+ "%d dk": "%d 分钟"
 }

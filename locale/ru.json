@@ -103,5 +103,20 @@
  "Kaynak:": "Источник:",
  "Overlay kapatıldı.": "Оверлей остановлен.",
  "Overlay çalışmıyor.": "Оверлей не запущен.",
- "__usage__": "Glance — экранный оверлей\n\nИспользование:\n  glance                  открыть окно настроек (также запускает оверлей)\n  glance start            запустить оверлей в фоне\n  glance write \"текст\"    заменить текст\n  glance append \"строка\"  добавить строку\n  glance clear            очистить текст (оверлей скрывается)\n  glance toggle           показать / скрыть оверлей\n  glance source app|file|claude|command|terminal\n  glance quit             остановить оверлей\n\nТурецкие команды тоже работают: baslat, yaz, ekle, sil, goster-gizle, kaynak, kapat"
+ "__usage__": "Glance — экранный оверлей\n\nИспользование:\n  glance                  открыть окно настроек (также запускает оверлей)\n  glance start            запустить оверлей в фоне\n  glance write \"текст\"    заменить текст\n  glance append \"строка\"  добавить строку\n  glance clear            очистить текст (оверлей скрывается)\n  glance toggle           показать / скрыть оверлей\n  glance source app|file|claude|command|terminal\n  glance quit             остановить оверлей\n\nТурецкие команды тоже работают: baslat, yaz, ekle, sil, goster-gizle, kaynak, kapat",
+ "Ek bilgiler": "Доп. сведения",
+ "Durum satırı (bağlam doluluğu, limitler)": "Строка состояния (контекст, лимиты)",
+ "Diğer etkin oturumları listele": "Показывать другие активные сеансы",
+ "Asistan sizi beklediğinde kutuyu vurgula": "Выделять рамку, когда ассистент ждёт вас",
+ "çalışıyor": "работает",
+ "sizi bekliyor": "ждёт вас",
+ "onay bekliyor olabilir": "возможно, ждёт подтверждения",
+ "boşta": "неактивен",
+ "bağlam %s/%s (%%%d)": "контекст %s/%s (%d %%)",
+ "bağlam %s": "контекст %s",
+ "%s limiti %%%d": "лимит %s %d %%",
+ "%d sa": "%d ч",
+ "%d gün": "%d д",
+ "Vurgu süresi": "Выделять",
+ "%d dk": "%d мин"
 }
