@@ -5,7 +5,8 @@
 A semi-transparent text box that sits on top of every window, in a screen corner
 like an FPS counter. Mouse clicks pass straight through to the window underneath.
 
-Written for KDE Plasma (Wayland); tested on Bazzite / Fedora Kinoite.
+Written for KDE Plasma (Wayland); tested on Bazzite / Fedora Kinoite. Also runs in X11
+sessions (see [Desktop support](#desktop-support)).
 
 ![Glance showing a Claude Code session in the top-right corner](docs/screenshots/overlay-en.png)
 
@@ -63,9 +64,23 @@ To uninstall: `./uninstall.sh` (including settings: `./uninstall.sh --hepsi`).
 ### Requirements
 
 - Python 3, PyGObject, GTK 3
-- `gtk-layer-shell` (keeps the window above everything)
+- `gtk-layer-shell` (keeps the window above everything on Wayland; not needed on X11)
 - `libappindicator-gtk3` (system tray icon; without it Glance runs without an icon)
 - Konsole 23.08+ for the Konsole source (`getAllDisplayedText` D-Bus method)
+
+### Desktop support
+
+| Desktop | Overlay | Global shortcuts |
+|---|---|---|
+| KDE Plasma (Wayland) | ✓ layer-shell | ✓ |
+| Sway, Hyprland, niri, Wayfire, labwc, COSMIC | ✓ layer-shell (untested) | — |
+| X11 sessions (Xfce, Cinnamon, MATE, GNOME on Xorg, KDE X11…) | ✓ always-on-top window | KDE X11 only |
+| GNOME (Wayland) | ⚠ normal window, may go behind others | — |
+
+On X11 the window is a click-through, unfocusable "notification" window kept above
+others; transparency needs a compositor. On desktops without global shortcuts, bind
+`glance toggle` in the desktop's own keyboard settings. The X11 path was tested under
+XWayland on KDE, not on a native Xorg desktop.
 
 ## Usage
 

@@ -118,5 +118,7 @@
  "%d sa": "%d ч",
  "%d gün": "%d д",
  "Vurgu süresi": "Выделять",
- "%d dk": "%d мин"
+ "%d dk": "%d мин",
+ "Bu masaüstü pencereleri her şeyin üstünde tutmayı desteklemiyor (ör. GNOME Wayland). Overlay normal bir pencere olarak açılıyor; diğer pencerelerin altında kalabilir. X11 oturumunda ya da KDE, Sway, Hyprland gibi masaüstlerinde tam çalışır.": "Это окружение не умеет держать окна поверх всех (например, GNOME Wayland). Оверлей открывается как обычное окно и может оказаться под другими окнами. Полностью работает в сеансе X11 или в окружениях вроде KDE, Sway и Hyprland.",
+ "Genel kısayollar yalnızca KDE Plasma'da çalışır. Diğer masaüstlerinde kendi klavye kısayolu ayarlarınıza şu komutu ekleyin: glance goster-gizle": "Глобальные комбинации клавиш работают только в KDE Plasma. В других окружениях добавьте эту команду в собственные настройки комбинаций клавиш: glance toggle"
 }

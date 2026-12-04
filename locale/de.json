@@ -118,5 +118,7 @@
  "%d sa": "%d Std.",
  "%d gün": "%d T.",
  "Vurgu süresi": "Hervorheben für",
- "%d dk": "%d Min."
+ "%d dk": "%d Min.",
+ "Bu masaüstü pencereleri her şeyin üstünde tutmayı desteklemiyor (ör. GNOME Wayland). Overlay normal bir pencere olarak açılıyor; diğer pencerelerin altında kalabilir. X11 oturumunda ya da KDE, Sway, Hyprland gibi masaüstlerinde tam çalışır.": "Dieser Desktop kann Fenster nicht über allem halten (z. B. GNOME Wayland). Das Overlay öffnet sich als normales Fenster und kann hinter anderen Fenstern landen. In einer X11-Sitzung oder auf Desktops wie KDE, Sway und Hyprland funktioniert es vollständig.",
+ "Genel kısayollar yalnızca KDE Plasma'da çalışır. Diğer masaüstlerinde kendi klavye kısayolu ayarlarınıza şu komutu ekleyin: glance goster-gizle": "Globale Tastenkürzel funktionieren nur unter KDE Plasma. Fügen Sie auf anderen Desktops diesen Befehl in Ihren eigenen Tastenkürzel-Einstellungen hinzu: glance toggle"
 }

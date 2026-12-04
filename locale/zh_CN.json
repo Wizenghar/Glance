@@ -118,5 +118,7 @@
  "%d sa": "%d 小时",
  "%d gün": "%d 天",
  "Vurgu süresi": "高亮时长",
- "%d dk": "%d 分钟"
+ "%d dk": "%d 分钟",
+ "Bu masaüstü pencereleri her şeyin üstünde tutmayı desteklemiyor (ör. GNOME Wayland). Overlay normal bir pencere olarak açılıyor; diğer pencerelerin altında kalabilir. X11 oturumunda ya da KDE, Sway, Hyprland gibi masaüstlerinde tam çalışır.": "此桌面无法让窗口始终置顶（如 GNOME Wayland）。悬浮层会以普通窗口打开，可能被其他窗口遮挡。在 X11 会话或 KDE、Sway、Hyprland 等桌面上可完整运行。",
+ "Genel kısayollar yalnızca KDE Plasma'da çalışır. Diğer masaüstlerinde kendi klavye kısayolu ayarlarınıza şu komutu ekleyin: glance goster-gizle": "全局快捷键仅在 KDE Plasma 中可用。在其他桌面上，请在系统的键盘快捷键设置中添加此命令：glance toggle"
 }

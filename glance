@@ -19,6 +19,7 @@ import unicodedata
 
 TEXT_FILE = os.path.expanduser("~/.cache/glance.txt")
 PID_FILE = os.path.expanduser("~/.cache/glance.pid")
+BACKEND_FILE = os.path.expanduser("~/.cache/glance.backend")  # layer | x11 | plain
 CONFIG_FILE = os.path.expanduser("~/.config/glance.json")
 CLAUDE_PROJECTS = os.path.expanduser("~/.claude/projects")
 SELF = os.path.abspath(__file__)
@@ -1139,10 +1140,27 @@ def gtk():
 
 
 # ---------------------------------------------------------------- overlay
+def overlay_backend(Gdk, GtkLayerShell):
+    """layer: Wayland layer-shell (KDE, Sway, Hyprland…) · x11: X11 oturumu ·
+    plain: ikisi de yok (ör. GNOME Wayland) — normal pencere."""
+    display = Gdk.Display.get_default()
+    if display and "X11" in type(display).__name__:
+        return "x11"
+    if GtkLayerShell is not None:
+        check = getattr(GtkLayerShell, "is_supported", None)
+        if check is None or check():
+            return "layer"
+    return "plain"
+
+
 def daemon():
     gi, Gtk, Gdk, GLib = gtk()
-    gi.require_version("GtkLayerShell", "0.1")
-    from gi.repository import GtkLayerShell, Gio
+    from gi.repository import Gio
+    try:
+        gi.require_version("GtkLayerShell", "0.1")
+        from gi.repository import GtkLayerShell
+    except (ValueError, ImportError):
+        GtkLayerShell = None
     import cairo
 
     import fcntl
@@ -1156,11 +1174,33 @@ def daemon():
     with open(PID_FILE, "w") as f:
         f.write(str(os.getpid()))
 
-    win = Gtk.Window()
-    GtkLayerShell.init_for_window(win)
-    GtkLayerShell.set_layer(win, GtkLayerShell.Layer.OVERLAY)
-    GtkLayerShell.set_namespace(win, "glance")
-    GtkLayerShell.set_keyboard_mode(win, GtkLayerShell.KeyboardMode.NONE)
+    backend = overlay_backend(Gdk, GtkLayerShell)
+    try:
+        with open(BACKEND_FILE, "w") as f:
+            f.write(backend)
+    except OSError:
+        pass
+    if backend == "plain":
+        print("glance: bu masaüstü layer-shell desteklemiyor; overlay normal pencere "
+              "olarak açılıyor (her şeyin üstünde kalmayabilir).", file=sys.stderr)
+
+    win = Gtk.Window(title="Glance")
+    if backend == "layer":
+        GtkLayerShell.init_for_window(win)
+        GtkLayerShell.set_layer(win, GtkLayerShell.Layer.OVERLAY)
+        GtkLayerShell.set_namespace(win, "glance")
+        GtkLayerShell.set_keyboard_mode(win, GtkLayerShell.KeyboardMode.NONE)
+    else:
+        # X11: pencere yöneticisine "her zaman üstte, odaksız, görev çubuğunda yok" de
+        win.set_type_hint(Gdk.WindowTypeHint.NOTIFICATION)
+        win.set_decorated(False)
+        win.set_keep_above(True)
+        win.set_skip_taskbar_hint(True)
+        win.set_skip_pager_hint(True)
+        win.set_accept_focus(False)
+        win.set_focus_on_map(False)
+        win.set_resizable(False)
+        win.stick()                      # tüm sanal masaüstlerinde görünsün
 
     screen = win.get_screen()
     visual = screen.get_rgba_visual()
@@ -1183,13 +1223,41 @@ def daemon():
     win.connect("realize", make_click_through)
     win.connect("size-allocate", make_click_through)
 
+    place = {"pos": POSITIONS[2], "margin": 20, "xy": None}
+
+    def place_window(*_a):
+        """Layer-shell yoksa konumu kendimiz hesaplarız (ekranın çalışma alanına göre)."""
+        if backend == "layer":
+            return
+        disp = Gdk.Display.get_default()
+        gdkwin = win.get_window()
+        mon = ((disp.get_monitor_at_window(gdkwin) if gdkwin else None)
+               or disp.get_primary_monitor() or disp.get_monitor(0))
+        if mon is None:
+            return
+        wa = mon.get_workarea()
+        w, h = win.get_size()
+        _k, _n, top, bottom, left, right = place["pos"]
+        m = place["margin"]
+        x = wa.x + m if left else wa.x + wa.width - w - m if right else wa.x + (wa.width - w) // 2
+        y = wa.y + m if top else wa.y + wa.height - h - m if bottom else wa.y + (wa.height - h) // 2
+        if place["xy"] != (x, y):
+            place["xy"] = (x, y)
+            win.move(x, y)
+
+    win.connect("size-allocate", place_window)
+    win.connect("map", place_window)
+
     def apply_config(cfg):
         pos = next((p for p in POSITIONS if p[0] == cfg["pos"]), POSITIONS[2])
-        edges = (GtkLayerShell.Edge.TOP, GtkLayerShell.Edge.BOTTOM,
-                 GtkLayerShell.Edge.LEFT, GtkLayerShell.Edge.RIGHT)
-        for edge, on in zip(edges, pos[2:]):
-            GtkLayerShell.set_anchor(win, edge, on)
-            GtkLayerShell.set_margin(win, edge, int(cfg["margin"]))
+        if backend == "layer":
+            edges = (GtkLayerShell.Edge.TOP, GtkLayerShell.Edge.BOTTOM,
+                     GtkLayerShell.Edge.LEFT, GtkLayerShell.Edge.RIGHT)
+            for edge, on in zip(edges, pos[2:]):
+                GtkLayerShell.set_anchor(win, edge, on)
+                GtkLayerShell.set_margin(win, edge, int(cfg["margin"]))
+        else:
+            place.update(pos=pos, margin=int(cfg["margin"]), xy=None)
         bg = Gdk.RGBA()
         bg.parse(cfg["bg_color"])
         bg_css = "rgba(%d,%d,%d,%.2f)" % (bg.red * 255, bg.green * 255,
@@ -1510,6 +1578,22 @@ def settings_app():
     page_txt = make_page(_("Metin"))
     page_sc = make_page(_("Kısayollar"))
     box = page_gen
+
+    def warning(text, page):
+        w = Gtk.Label(xalign=0, wrap=True, max_width_chars=55)
+        w.set_markup("<b>⚠</b> " + GLib.markup_escape_text(text))
+        page.pack_start(w, False, False, 0)
+
+    try:
+        with open(BACKEND_FILE) as f:
+            backend = f.read().strip()
+    except OSError:
+        backend = ""
+    if backend == "plain":
+        warning(_("Bu masaüstü pencereleri her şeyin üstünde tutmayı desteklemiyor "
+                  "(ör. GNOME Wayland). Overlay normal bir pencere olarak açılıyor; "
+                  "diğer pencerelerin altında kalabilir. X11 oturumunda ya da KDE, "
+                  "Sway, Hyprland gibi masaüstlerinde tam çalışır."), page_gen)
 
     def header(text, page=None):
         (page or box).pack_start(
@@ -1899,6 +1983,20 @@ def settings_app():
         xalign=0, wrap=True, max_width_chars=50)
     sc_note.get_style_context().add_class("dim-label")
     box.pack_start(sc_note, False, False, 0)
+
+    try:
+        kde = bool(dbus_conn().call_sync(
+            "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+            "NameHasOwner", GLib.Variant("(s)", ("org.kde.kglobalaccel",)),
+            GLib.VariantType("(b)"), 0, 800, None).unpack()[0])
+    except Exception:
+        kde = False
+    if not kde:
+        sc_note.set_no_show_all(True)       # "KDE Sistem Ayarları…" notu burada anlamsız
+        sc_note.hide()
+        warning(_("Genel kısayollar yalnızca KDE Plasma'da çalışır. Diğer masaüstlerinde "
+                  "kendi klavye kısayolu ayarlarınıza şu komutu ekleyin: "
+                  "glance goster-gizle"), page_sc)
 
     sc_state = {"bus": None, "capturing": None, "rows": {}}
 

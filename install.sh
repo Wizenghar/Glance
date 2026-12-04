@@ -40,7 +40,8 @@ for ns, ver in (("Gtk", "3.0"), ("GtkLayerShell", "0.1"), ("AppIndicator3", "0.1
         missing.append(ns)
 if missing:
     print("Uyarı: eksik kütüphaneler:", ", ".join(missing))
-    print("  GtkLayerShell → gtk-layer-shell, AppIndicator3 → libappindicator-gtk3")
+    print("  GtkLayerShell → gtk-layer-shell (yalnızca Wayland için), "
+          "AppIndicator3 → libappindicator-gtk3")
 EOF
 
 echo "Glance kuruldu: $BIN -> $DIR/glance"

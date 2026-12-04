@@ -5,7 +5,8 @@
 Ekranın üstünde, tüm pencerelerin önünde duran yarı saydam bir yazı kutusu.
 FPS sayaçları gibi köşede durur, fare tıklamalarını alttaki pencereye geçirir.
 
-KDE Plasma (Wayland) için yazıldı; Bazzite / Fedora Kinoite üzerinde test edildi.
+KDE Plasma (Wayland) için yazıldı; Bazzite / Fedora Kinoite üzerinde test edildi. X11
+oturumlarında da çalışır (bkz. [Masaüstü desteği](#masaüstü-desteği)).
 
 ![Sağ üst köşede bir Claude Code oturumunu gösteren Glance](docs/screenshots/overlay-tr.png)
 
@@ -61,9 +62,23 @@ Kaldırmak için `./uninstall.sh` (ayarlarla birlikte: `./uninstall.sh --hepsi`)
 ### Gereksinimler
 
 - Python 3, PyGObject, GTK 3
-- `gtk-layer-shell` (pencereyi her şeyin üstünde tutmak için)
+- `gtk-layer-shell` (Wayland'de pencereyi her şeyin üstünde tutmak için; X11'de gerekmez)
 - `libappindicator-gtk3` (sistem tepsisi simgesi; yoksa Glance simgesiz çalışır)
 - Konsole kaynağı için Konsole 23.08+ (`getAllDisplayedText` D-Bus metodu)
+
+### Masaüstü desteği
+
+| Masaüstü | Overlay | Genel kısayollar |
+|---|---|---|
+| KDE Plasma (Wayland) | ✓ layer-shell | ✓ |
+| Sway, Hyprland, niri, Wayfire, labwc, COSMIC | ✓ layer-shell (denenmedi) | — |
+| X11 oturumları (Xfce, Cinnamon, MATE, Xorg'da GNOME, KDE X11…) | ✓ her zaman üstte pencere | yalnızca KDE X11 |
+| GNOME (Wayland) | ⚠ normal pencere, diğerlerinin altında kalabilir | — |
+
+X11'de pencere, tıklamaları geçiren, odak almayan ve diğerlerinin üstünde tutulan bir
+"bildirim" penceresidir; saydamlık için bir compositor gerekir. Genel kısayolu olmayan
+masaüstlerinde masaüstünün kendi klavye ayarlarından `glance goster-gizle` komutuna tuş
+atayın. X11 yolu KDE üzerinde XWayland ile denendi, gerçek bir Xorg masaüstünde değil.
 
 ## Kullanım
 
