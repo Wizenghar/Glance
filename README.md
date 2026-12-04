@@ -67,19 +67,23 @@ settings, temporarily hides the overlay, switches the source or quits Glance.
 
 - **General:** language, 9 positions (corners, edge centers, screen center),
   background opacity, font size, margin, text and background color
-- **Source:** what to show and its options
+- **Source:** what to show and its options. For *Terminal command*, the ⌄ button next
+  to the command box opens a list of ready-made commands (uptime, memory, disk,
+  temperatures, NVIDIA GPU, top processes, …); only installed ones are listed.
 - **Text:** write / preview the on-screen text
 - **Shortcuts:** global keyboard shortcuts (see below)
-- **Language:** Automatic (system language), Türkçe or English. Glance restarts itself
+- **Language:** Automatic (system language), Türkçe, English, Deutsch, Español,
+  Français, Português (Brasil), Русский or 简体中文 (translations in `locale/`).
+  Glance restarts itself
   when it changes; the tray menu and the shortcut names in KDE follow the language.
 
 ### Keyboard shortcuts
 
 | Action | Default |
 |---|---|
-| Show / hide | `Meta+5` (Super+5) |
-| Open settings | — |
-| Next source | — |
+| Show / hide | `Meta+Ctrl+G` (Super+Ctrl+G) |
+| Open settings | `Meta+Ctrl+O` (Super+Ctrl+O) |
+| Next source | `Ctrl+Shift+↑` |
 
 Click a shortcut button and press the new key combination (Esc: cancel,
 Backspace: remove). Shortcuts are registered with KDE's KGlobalAccel service; they
@@ -88,15 +92,18 @@ work everywhere while Glance is running and can also be changed under
 by another shortcut, the settings window warns you, and the **Take over** button
 takes the key from the other shortcut.
 
-> In Plasma, `Meta+5` is by default the *Activate Task Manager Entry 5* shortcut;
-> press **Take over** to use it for Glance.
-
 ## Logo
 
 `assets/glance.svg` (application icon) and `assets/glance-symbolic.svg` (monochrome
 tray icon; follows the panel color via KDE's `ColorScheme-Text` class). The logo was
 designed by Codex CLI: an eye, a rounded square as the pupil and a small square in
 the corner (the overlay box in the corner of the screen).
+
+## Screenshots
+
+`./tools/screenshots/make.sh` regenerates the images in `docs/screenshots/` (Turkish and
+English). It doesn't capture your screen: the windows are drawn offscreen with a
+temporary `HOME`, so no personal settings, sessions or terminal contents end up in them.
 
 ## Files
 

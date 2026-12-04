@@ -64,19 +64,24 @@ overlay geçici gizlenir, kaynak değiştirilir ya da Glance kapatılır.
 
 - **Genel:** 9 konum (köşeler, kenar ortaları, ekran ortası), arka plan opaklığı,
   yazı boyutu, kenar boşluğu, yazı ve arka plan rengi
-- **Kaynak:** gösterilecek kaynak ve ona ait seçenekler
+- **Kaynak:** gösterilecek kaynak ve ona ait seçenekler. *Terminal komutu* seçiliyken
+  komut kutusunun yanındaki ⌄ düğmesi hazır komutların listesini açar (çalışma süresi,
+  bellek, disk, sıcaklıklar, NVIDIA ekran kartı, en çok işlemci kullananlar …);
+  yalnızca sistemde yüklü olanlar listelenir.
 - **Metin:** ekrandaki metni yazma / önizleme
 - **Kısayollar:** genel klavye kısayolları (aşağıya bakın)
-- **Dil:** Otomatik (sistem dili), Türkçe veya English. Değişince Glance kendini
+- **Dil:** Otomatik (sistem dili), Türkçe, English, Deutsch, Español, Français,
+  Português (Brasil), Русский veya 简体中文 (çeviriler `locale/` klasöründe).
+  Değişince Glance kendini
   yeniden başlatır; tepsi menüsü ve KDE'deki kısayol adları da dile uyar.
 
 ### Klavye kısayolları
 
 | Eylem | Varsayılan |
 |---|---|
-| Göster / gizle | `Meta+5` (Süper+5) |
-| Ayarları aç | — |
-| Sonraki kaynak | — |
+| Göster / gizle | `Meta+Ctrl+G` (Süper+Ctrl+G) |
+| Ayarları aç | `Meta+Ctrl+O` (Süper+Ctrl+O) |
+| Sonraki kaynak | `Ctrl+Shift+↑` |
 
 Kısayol düğmesine tıklayıp yeni tuş kombinasyonuna basın (Esc: iptal,
 Backspace: kaldır). Kısayollar KDE'nin KGlobalAccel servisine kaydedilir; Glance
@@ -84,15 +89,19 @@ Backspace: kaldır). Kısayollar KDE'nin KGlobalAccel servisine kaydedilir; Glan
 altından da değiştirilebilir. Seçilen tuş başka bir kısayolda kullanılıyorsa ayarlar
 penceresi uyarır ve **Devral** düğmesiyle tuş diğer kısayoldan alınabilir.
 
-> Plasma'da `Meta+5` varsayılan olarak *5. Görev Yöneticisi Girdisini Etkinleştir*
-> kısayoludur; Glance'te kullanmak için **Devral**'a basın.
-
 ## Logo
 
 `assets/glance.svg` (uygulama simgesi) ve `assets/glance-symbolic.svg` (tek renkli
 tepsi simgesi; KDE `ColorScheme-Text` sınıfıyla panel rengine uyar). Logoyu Codex CLI
 tasarladı: göz, gözbebeği olarak yuvarlak kare ve köşedeki küçük kare
 (ekranın köşesindeki overlay kutusu).
+
+## Ekran görüntüleri
+
+`./tools/screenshots/make.sh`, `docs/screenshots/` altındaki görüntüleri (Türkçe ve
+İngilizce) yeniden oluşturur. Ekranınızın görüntüsünü almaz: pencereler geçici bir
+`HOME` ile görünmeden çizilir, böylece görüntülere kişisel ayar, oturum ya da terminal
+içeriği girmez.
 
 ## Dosyalar
 

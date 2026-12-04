@@ -8,11 +8,13 @@ import glob
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
 import textwrap
 import threading
+import unicodedata
 
 TEXT_FILE = os.path.expanduser("~/.cache/glance.txt")
 PID_FILE = os.path.expanduser("~/.cache/glance.pid")
@@ -20,9 +22,10 @@ CONFIG_FILE = os.path.expanduser("~/.config/glance.json")
 CLAUDE_PROJECTS = os.path.expanduser("~/.claude/projects")
 SELF = os.path.abspath(__file__)
 ASSETS = os.path.join(os.path.dirname(os.path.realpath(__file__)), "assets")
+LOCALE_DIR = os.path.join(os.path.dirname(os.path.realpath(__file__)), "locale")
 
 DEFAULTS = {
-    "lang": "auto",         # auto | tr | en
+    "lang": "auto",         # auto | LANGUAGES içindeki bir kod
     "pos": "sag-ust",
     "margin": 20,
     "font_size": 15,
@@ -37,136 +40,73 @@ DEFAULTS = {
     "wrap_width": 70,
     "agent": "auto",        # auto | claude | codex | opencode
     "terminal_target": "auto",  # auto | "<dbus servisi>|/Sessions/N"
-    "shortcuts": {"toggle": "Meta+5", "settings": "", "next_source": ""},
+    "shortcuts": {"toggle": "Meta+Ctrl+G", "settings": "Meta+Ctrl+O",
+                  "next_source": "Ctrl+Shift+Up"},
     "shortcut_rev": 0,
 }
 
 
 # ---------------------------------------------------------------- dil / i18n
+# Kaynak dil Türkçe: metinler kodda Türkçe yazılır, çevirileri locale/<kod>.json
+# dosyalarındadır (anahtar = Türkçe metin). Çevirisi olmayan metin İngilizce,
+# o da yoksa Türkçe görünür.
+LANGUAGES = [("tr", "Türkçe"), ("en", "English"), ("de", "Deutsch"),
+             ("es", "Español"), ("fr", "Français"), ("pt_BR", "Português (Brasil)"),
+             ("ru", "Русский"), ("zh_CN", "简体中文")]
+LANG_CODES = [c for c, _n in LANGUAGES]
+
+
+def _system_lang():
+    sys_lang = ""
+    for var in ("LC_ALL", "LC_MESSAGES", "LANG"):
+        v = os.environ.get(var, "")
+        if v and v not in ("C", "POSIX") and not v.startswith("C."):
+            sys_lang = v
+            break
+    sys_lang = sys_lang.split(".")[0].split("@")[0]       # de_DE.UTF-8 → de_DE
+    if sys_lang in LANG_CODES:
+        return sys_lang
+    base = sys_lang.split("_")[0].lower()
+    return next((c for c in LANG_CODES if c.split("_")[0] == base), "en")
+
+
 def _read_lang():
     try:
         with open(CONFIG_FILE) as f:
             lang = json.load(f).get("lang", "auto")
     except (OSError, ValueError):
         lang = "auto"
-    if lang not in ("tr", "en"):
-        sys_lang = os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") \
-            or os.environ.get("LANG") or ""
-        lang = "tr" if sys_lang.lower().startswith("tr") else "en"
-    return lang
+    return lang if lang in LANG_CODES else _system_lang()
+
+
+def _load_locale(lang):
+    if lang == "tr":
+        return {}
+    try:
+        with open(os.path.join(LOCALE_DIR, lang + ".json"), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
 
 
 LANG = _read_lang()
 
-EN = {
-    # Konsole / kaynaklar
-    "%s — %s   [pencere %s, sekme %s]": "%s — %s   [window %s, tab %s]",
-    "Açık bir Konsole terminali bulunamadı.": "No open Konsole terminal found.",
-    "Seçilen terminal kapanmış.\nAyarlardan başka bir terminal ya da "
-    "'Otomatik' seçin.": "The selected terminal was closed.\nPick another "
-                         "terminal or 'Automatic' in the settings.",
-    "Konsole terminali okunamadı.": "Could not read the Konsole terminal.",
-    "Bu uygulama / Claude komutları": "This app / Claude commands",
-    "Bir metin dosyası": "A text file",
-    "Yapay zeka oturumu (Claude / Codex / OpenCode)":
-        "AI session (Claude / Codex / OpenCode)",
-    "Terminal komutu çıktısı": "Terminal command output",
-    "Konsole terminali (doğrudan)": "Konsole terminal (direct)",
-    "Sol üst": "Top left", "Orta üst": "Top center", "Sağ üst": "Top right",
-    "Sol orta": "Middle left", "Ekranın ortası": "Screen center",
-    "Sağ orta": "Middle right", "Sol alt": "Bottom left",
-    "Orta alt": "Bottom center", "Sağ alt": "Bottom right",
-    "Otomatik": "Automatic",
-    "OpenCode veritabanı okunamadı: %s": "Could not read the OpenCode database: %s",
-    "%s oturumu bulunamadı.": "No %s session found.",
-    "%s: henüz mesaj yok.": "%s: no messages yet.",
-    "(komut zaman aşımına uğradı)": "(command timed out)",
-    "Terminal okunamadı: %s": "Could not read the terminal: %s",
-    # tepsi
-    "Glance çalışıyor": "Glance is running",
-    "Ayarları aç": "Open settings",
-    "Ekranda göster": "Show on screen",
-    "Kaynak": "Source",
-    "Glance'i kapat": "Quit Glance",
-    # kısayollar
-    "Göster / gizle": "Show / hide",
-    "Sonraki kaynak": "Next source",
-    "Genel kısayollar": "Global shortcuts",
-    "Yok": "None",
-    "Tuş kombinasyonuna basın…": "Press a key combination…",
-    "Esc: iptal · Backspace: kısayolu kaldır":
-        "Esc: cancel · Backspace: remove shortcut",
-    "Kaldır": "Remove",
-    "✓ Etkin": "✓ Active",
-    "⚠ '%s' tarafından kullanılıyor": "⚠ Used by '%s'",
-    "Devral": "Take over",
-    "⚠ Kaydedilemedi": "⚠ Could not register",
-    "Glance kapalı": "Glance is not running",
-    "Kısayollar Glance çalışırken her yerde çalışır. KDE Sistem Ayarları → "
-    "Klavye → Kısayollar → Glance altından da değiştirilebilir.":
-        "Shortcuts work everywhere while Glance is running. They can also be "
-        "changed in KDE System Settings → Keyboard → Shortcuts → Glance.",
-    # ayarlar penceresi
-    "Genel": "General", "Metin": "Text", "Kısayollar": "Shortcuts",
-    "Konum": "Position", "Görünüm": "Appearance",
-    "Arka plan opaklığı": "Background opacity",
-    "Yazı boyutu": "Font size", "Kenar boşluğu": "Margin",
-    "Yazı rengi": "Text color", "Arka plan rengi": "Background color",
-    "Dil": "Language", "Otomatik (sistem)": "Automatic (system)",
-    "Ne gösterilsin?": "What to show?",
-    "Uygulama / Claude": "App / Claude", "Metin dosyası": "Text file",
-    "Yapay zeka oturumu": "AI session", "Terminal komutu": "Terminal command",
-    "Konsole terminali": "Konsole terminal",
-    "Ayarlar": "Settings",
-    "Gösterilecek dosyayı seçin": "Choose the file to show",
-    "Metin dosyaları": "Text files", "Tüm dosyalar": "All files",
-    "Dosya": "File", "Asistan": "Assistant",
-    "Terminal listesini yenile": "Refresh terminal list",
-    "Otomatik (en son değişen terminal)": "Automatic (most recently changed terminal)",
-    "Açık Konsole terminali bulunamadı": "No open Konsole terminal found",
-    "örn. sensors   veya   tmux capture-pane -p":
-        "e.g. sensors   or   tmux capture-pane -p",
-    "Uygula": "Apply", "Komut": "Command",
-    "Yenileme (saniye)": "Refresh (seconds)",
-    "0 = tüm satırlar (yapay zeka ve terminal modunda 20).":
-        "0 = all lines (20 in AI session and terminal mode).",
-    "Son kaç satır (0 = tümü)": "Last N lines (0 = all)",
-    "Satır genişliği (karakter)": "Line width (characters)",
-    "Ekrandaki metin": "On-screen text",
-    "Glance\nÖrnek metin 123\nFPS: 144": "Glance\nSample text 123\nFPS: 144",
-    "Göster": "Show", "Temizle": "Clear", "Örnek metin": "Sample text",
-    "Varsayılanlar": "Defaults",
-    "Buraya yazıp Göster'e basın. Claude terminalden 'glance yaz ...' ile "
-    "buraya yazar.": "Type here and press Show. Claude writes here from the "
-                     "terminal with 'glance write ...'.",
-    "Seçilen dosya her kaydedildiğinde ekrandaki yazı güncellenir. Metin kutusu "
-    "yalnızca önizleme; dosyanızı değiştirmez.":
-        "The on-screen text updates every time the selected file is saved. The "
-        "text box is only a preview; it does not change your file.",
-    "Claude Code, Codex veya OpenCode oturumunun son mesajları ve araç çağrıları "
-    "canlı gösterilir. 'Otomatik' en son kullanılan asistanı takip eder.":
-        "The latest messages and tool calls of a Claude Code, Codex or OpenCode "
-        "session are shown live. 'Automatic' follows the most recently used "
-        "assistant.",
-    "Komut belirtilen aralıkla çalıştırılır, çıktısı gösterilir. Bir terminali "
-    "yansıtmak için tmux içinde çalışın ve 'tmux capture-pane -p -t OTURUM' "
-    "yazın.": "The command runs at the given interval and its output is shown. "
-              "To mirror a terminal, work inside tmux and use "
-              "'tmux capture-pane -p -t SESSION'.",
-    "Açık bir Konsole sekmesinin ekranı, terminale hiçbir şey yazmadan doğrudan "
-    "gösterilir. Yeni açtığınız terminaller için listeyi yenileyin.":
-        "The screen of an open Konsole tab is shown directly, without typing "
-        "anything into the terminal. Refresh the list for newly opened terminals.",
-    # komut satırı
-    "Overlay başlatıldı.": "Overlay started.",
-    "Overlay zaten çalışıyor.": "Overlay is already running.",
-    "Kaynak:": "Source:",
-    "Overlay kapatıldı.": "Overlay stopped.",
-    "Overlay çalışmıyor.": "Overlay is not running.",
-}
+# Ayarlar penceresi GTK'nin kendi metinlerini (dosya seçici vb.) seçilen dile
+# çevirmek için LANGUAGE'ı değiştirir; overlay ve çalıştırdığı komutlar ise
+# sistemin özgün dil ayarıyla çalışmalı.
+os.environ.setdefault("GLANCE_ORIG_LANGUAGE", os.environ.get("LANGUAGE", ""))
 
-USAGE = {
-    "tr": """Glance — ekran overlay'i
+
+def system_env():
+    env = dict(os.environ)
+    orig = env.pop("GLANCE_ORIG_LANGUAGE", "")
+    if orig:
+        env["LANGUAGE"] = orig
+    else:
+        env.pop("LANGUAGE", None)
+    return env
+
+USAGE_TR = """Glance — ekran overlay'i
 
 Kullanım:
   glance                  ayarlar penceresini aç (overlay'i de başlatır)
@@ -178,25 +118,19 @@ Kullanım:
   glance kaynak app|file|claude|command|terminal
   glance kapat            overlay'i kapat
 
-İngilizce komutlar da çalışır: start, write, append, clear, toggle, source, quit""",
-    "en": """Glance — on-screen overlay
+İngilizce komutlar da çalışır: start, write, append, clear, toggle, source, quit"""
 
-Usage:
-  glance                  open the settings window (also starts the overlay)
-  glance start            start the overlay in the background
-  glance write "text"     replace the text
-  glance append "line"    append a line
-  glance clear            clear the text (overlay hides)
-  glance toggle           show / hide the overlay
-  glance source app|file|claude|command|terminal
-  glance quit             stop the overlay
 
-Turkish commands also work: baslat, yaz, ekle, sil, goster-gizle, kaynak, kapat""",
-}
+_TR = _load_locale(LANG)
+_FALLBACK = _load_locale("en") if LANG not in ("tr", "en") else {}
 
 
 def _(s):
-    return EN.get(s, s) if LANG == "en" else s
+    return _TR.get(s) or _FALLBACK.get(s) or s
+
+
+def usage_text():
+    return USAGE_TR if LANG == "tr" else _("__usage__")
 
 
 # ---------------------------------------------------------------- kısayollar
@@ -352,11 +286,68 @@ def konsole_text(bus, s):
     return "\n".join(l.rstrip() for l in t.split("\n")).rstrip("\n")
 
 
+def _cw(ch):
+    return 2 if unicodedata.east_asian_width(ch) in "WF" else 1
+
+
+def disp_width(s):
+    """Ekranda kapladığı sütun sayısı (Çince/Japonca karakterler 2 sütun)."""
+    return sum(_cw(c) for c in s)
+
+
+def wrap(text, width, initial_indent="", subsequent_indent="", **kw):
+    """textwrap.wrap gibi; geniş (CJK) karakter varsa sütun genişliğine göre böler."""
+    if all(_cw(c) == 1 for c in text):
+        return textwrap.wrap(text, width, initial_indent=initial_indent,
+                             subsequent_indent=subsequent_indent, **kw)
+    keep_ws = kw.get("drop_whitespace") is False
+    tokens, cur_tok = [], ""
+    for ch in text:   # boşluk dizileri, Latin sözcükler ve tek tek geniş karakterler
+        kind = "s" if ch.isspace() else ("w" if _cw(ch) == 2 else "n")
+        if cur_tok and (kind == "w" or kind != prev or prev == "w"):
+            tokens.append(cur_tok)
+            cur_tok = ""
+        cur_tok += ch
+        prev = kind
+    if cur_tok:
+        tokens.append(cur_tok)
+    lines, line = [], initial_indent
+    base = len(initial_indent)
+    for tok in tokens:
+        if tok.isspace() and not keep_ws and len(line) == base:
+            continue                      # satır başındaki boşluğu at
+        while disp_width(line) + disp_width(tok) > width and len(line) > base:
+            if disp_width(tok) <= width - len(subsequent_indent):
+                lines.append(line if keep_ws else line.rstrip())
+                line = base_line = subsequent_indent
+                base = len(base_line)
+                if tok.isspace() and not keep_ws:
+                    tok = ""
+                break
+            # satırdan uzun sözcük: sığan kadarını koy
+            room = width - disp_width(line)
+            cut = 0
+            while cut < len(tok) and disp_width(tok[:cut + 1]) <= room:
+                cut += 1
+            if cut == 0:
+                lines.append(line)
+                line = subsequent_indent
+                base = len(line)
+                continue
+            lines.append(line + tok[:cut])
+            line, tok = subsequent_indent, tok[cut:]
+            base = len(line)
+        line += tok
+    if len(line) > base or not lines:
+        lines.append(line if keep_ws else line.rstrip())
+    return [l for l in lines if l.strip() or keep_ws]
+
+
 def format_terminal(text, cfg):
     width = int(cfg.get("wrap_width") or 70)
     out = []
     for line in text.split("\n"):
-        out.extend(textwrap.wrap(line, width, replace_whitespace=False,
+        out.extend(wrap(line, width, replace_whitespace=False,
                                  drop_whitespace=False) or [""])
     return last_lines("\n".join(out), int(cfg.get("max_lines") or 0) or 20)
 
@@ -406,6 +397,21 @@ SOURCES = [
     ("claude", _("Yapay zeka oturumu (Claude / Codex / OpenCode)")),
     ("command", _("Terminal komutu çıktısı")),
     ("terminal", _("Konsole terminali (doğrudan)")),
+]
+
+COMMAND_PRESETS = [  # (görünen ad, komut) — yalnızca yüklü olanlar listelenir
+    (_("Çalışma süresi ve yük"), "uptime"),
+    (_("Saat"), "date '+%H:%M:%S'"),
+    (_("Bellek kullanımı"), "free -h"),
+    (_("Disk doluluğu"), "df -h -x tmpfs -x devtmpfs -x efivarfs"),
+    (_("Sıcaklıklar"), "sensors"),
+    (_("Ekran kartı (NVIDIA)"), "nvidia-smi --query-gpu=name,temperature.gpu,"
+     "utilization.gpu,memory.used,memory.total --format=csv,noheader"),
+    (_("En çok işlemci kullananlar"), "ps -eo pid,comm,%cpu,%mem --sort=-%cpu | head -8"),
+    (_("Ağ adresleri"), "ip -br addr"),
+    (_("Son sistem kayıtları"), "journalctl -n 10 --no-pager -o short"),
+    (_("tmux paneli"), "tmux capture-pane -p"),
+    (_("Çalan müzik"), "playerctl metadata --format '{{artist}} – {{title}}'"),
 ]
 
 POSITIONS = [  # (anahtar, görünen ad, üst, alt, sol, sağ)
@@ -635,7 +641,7 @@ def render_entries(entries, cfg):
         paras = [p for p in text.split("\n") if p.strip()]
         first = True
         for p in paras:
-            out.extend(textwrap.wrap(
+            out.extend(wrap(
                 p, width,
                 initial_indent=prefix if first else "  ",
                 subsequent_indent="  ") or [""])
@@ -704,7 +710,7 @@ def start_daemon():
         return False
     subprocess.Popen([sys.executable, SELF, "daemon"],
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                     start_new_session=True)
+                     start_new_session=True, env=system_env())
     return True
 
 
@@ -719,7 +725,7 @@ def stop_daemon():
 def run_command(cfg):
     try:
         r = subprocess.run(["bash", "-c", cfg.get("command") or ""],
-                           capture_output=True, text=True, errors="replace",
+                           capture_output=True, text=True, errors="replace", env=system_env(),
                            timeout=max(5, float(cfg.get("interval") or 2) * 3))
         out = r.stdout + (r.stderr if r.returncode else "")
     except subprocess.TimeoutExpired:
@@ -1041,6 +1047,7 @@ def daemon():
 
 # ---------------------------------------------------------------- ayarlar
 def settings_app():
+    os.environ["LANGUAGE"] = LANG  # GTK'nin hazır metinleri de seçilen dilde olsun
     gi, Gtk, Gdk, GLib = gtk()
     start_daemon()
     cfg = load_config()
@@ -1125,15 +1132,43 @@ def settings_app():
         return hb
 
     # Dil
-    header(_("Dil") + (" / Language" if LANG == "tr" else " / Dil"))
+    header(_("Dil") + ("" if LANG == "en" else " / Language"))
 
     def on_lang(k):
+        lang_pop.popdown()
+        if k == cfg.get("lang", "auto"):
+            return
         cfg["lang"] = k
         save()
         GLib.timeout_add(150, lambda: restart_settings() or False)
-    box.pack_start(radio_row([("auto", _("Otomatik (sistem)")), ("tr", "Türkçe"),
-                              ("en", "English")], cfg.get("lang", "auto"), on_lang),
-                   False, False, 0)
+
+    lang_names = [("auto", "%s — %s" % (_("Otomatik (sistem)"),
+                                        dict(LANGUAGES)[_system_lang()]))] + LANGUAGES
+    cur_lang = cfg.get("lang", "auto")
+    cur_lang = cur_lang if cur_lang in dict(lang_names) else "auto"
+    lang_btn = Gtk.MenuButton()
+    lang_btn_box = Gtk.Box(spacing=6)
+    lang_btn_box.pack_start(Gtk.Label(label=dict(lang_names)[cur_lang], xalign=0),
+                            True, True, 0)
+    lang_btn_box.pack_end(Gtk.Image.new_from_icon_name("pan-down-symbolic",
+                                                       Gtk.IconSize.BUTTON),
+                          False, False, 0)
+    lang_btn.add(lang_btn_box)
+    lang_pop = Gtk.Popover()
+    lang_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+    lang_list.set_border_width(6)
+    for code, name in lang_names:
+        b = Gtk.Button(relief=Gtk.ReliefStyle.NONE)
+        lbl = Gtk.Label(xalign=0)
+        lbl.set_markup("<b>%s</b>" % GLib.markup_escape_text(name)
+                       if code == cur_lang else GLib.markup_escape_text(name))
+        b.add(lbl)
+        b.connect("clicked", lambda _b, c=code: on_lang(c))
+        lang_list.pack_start(b, False, False, 0)
+    lang_list.show_all()
+    lang_pop.add(lang_list)
+    lang_btn.set_popover(lang_pop)
+    box.pack_start(lang_btn, False, False, 0)
 
     # Konum
     header(_("Konum"))
@@ -1306,6 +1341,32 @@ def settings_app():
     cmd_apply = Gtk.Button(label=_("Uygula"))
     cmd_box = Gtk.Box(spacing=6)
     cmd_box.pack_start(cmd_entry, True, True, 0)
+
+    # Hazır komutlar: açılır menü (popover); seçilen komut kutuya yazılıp uygulanır
+    cmd_menu = Gtk.MenuButton(tooltip_text=_("Hazır komutlar"))
+    cmd_pop = Gtk.Popover()
+    pop_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+    pop_box.set_border_width(6)
+    for title, command in COMMAND_PRESETS:
+        prog = command.split()[0]
+        if not shutil.which(prog):
+            continue
+        b = Gtk.Button(relief=Gtk.ReliefStyle.NONE)
+        lbl = Gtk.Label(xalign=0, use_markup=True, label="%s\n<small><tt>%s</tt></small>" % (
+            GLib.markup_escape_text(title),
+            GLib.markup_escape_text(command if len(command) <= 48 else command[:46] + "…")))
+        b.add(lbl)
+
+        def on_preset(_b, c=command):
+            cmd_entry.set_text(c)
+            cmd_pop.popdown()
+            on_cmd(None)
+        b.connect("clicked", on_preset)
+        pop_box.pack_start(b, False, False, 0)
+    pop_box.show_all()
+    cmd_pop.add(pop_box)
+    cmd_menu.set_popover(cmd_pop)
+    cmd_box.pack_start(cmd_menu, False, False, 0)
     cmd_box.pack_start(cmd_apply, False, False, 0)
 
     def on_cmd(_w):
@@ -1693,7 +1754,7 @@ def main():
     elif cmd in ("kapat", "quit", "stop"):
         print(_("Overlay kapatıldı.") if stop_daemon() else _("Overlay çalışmıyor."))
     else:
-        print(USAGE[LANG])
+        print(usage_text())
 
 
 if __name__ == "__main__":
