@@ -17,6 +17,8 @@ import threading
 import time
 import unicodedata
 
+VERSION = "1.1.0"
+
 TEXT_FILE = os.path.expanduser("~/.cache/glance.txt")
 PID_FILE = os.path.expanduser("~/.cache/glance.pid")
 BACKEND_FILE = os.path.expanduser("~/.cache/glance.backend")  # layer | x11 | plain
@@ -37,6 +39,7 @@ DEFAULTS = {
     "source_type": "app",   # app | file | claude | command | terminal
     "source_file": "",
     "command": "uptime",
+    "command_presets": None,    # None: yerleşik liste; yoksa [[ad, komut], ...]
     "interval": 2,
     "max_lines": 0,         # 0 = tümü (claude/terminal modunda 0 → 20)
     "wrap_width": 70,
@@ -123,6 +126,7 @@ Kullanım:
   glance goster-gizle     overlay'i göster / gizle
   glance kaynak app|file|claude|command|terminal
   glance kapat            overlay'i kapat
+  glance --version        sürümü göster
 
 İngilizce komutlar da çalışır: start, write, append, clear, toggle, source, quit"""
 
@@ -412,19 +416,19 @@ SOURCES = [
     ("terminal", _("Konsole terminali (doğrudan)")),
 ]
 
-COMMAND_PRESETS = [  # (görünen ad, komut) — yalnızca yüklü olanlar listelenir
-    (_("Çalışma süresi ve yük"), "uptime"),
-    (_("Saat"), "date '+%H:%M:%S'"),
-    (_("Bellek kullanımı"), "free -h"),
-    (_("Disk doluluğu"), "df -h -x tmpfs -x devtmpfs -x efivarfs"),
-    (_("Sıcaklıklar"), "sensors"),
-    (_("Ekran kartı (NVIDIA)"), "nvidia-smi --query-gpu=name,temperature.gpu,"
+COMMAND_PRESETS = [  # (ad, komut) — ad Türkçe anahtar, gösterirken çevrilir; yüklü olmayanlar gizlenir
+    ("Çalışma süresi ve yük", "uptime"),
+    ("Saat", "date '+%H:%M:%S'"),
+    ("Bellek kullanımı", "free -h"),
+    ("Disk doluluğu", "df -h -x tmpfs -x devtmpfs -x efivarfs"),
+    ("Sıcaklıklar", "sensors"),
+    ("Ekran kartı (NVIDIA)", "nvidia-smi --query-gpu=name,temperature.gpu,"
      "utilization.gpu,memory.used,memory.total --format=csv,noheader"),
-    (_("En çok işlemci kullananlar"), "ps -eo pid,comm,%cpu,%mem --sort=-%cpu | head -8"),
-    (_("Ağ adresleri"), "ip -br addr"),
-    (_("Son sistem kayıtları"), "journalctl -n 10 --no-pager -o short"),
-    (_("tmux paneli"), "tmux capture-pane -p"),
-    (_("Çalan müzik"), "playerctl metadata --format '{{artist}} – {{title}}'"),
+    ("En çok işlemci kullananlar", "ps -eo pid,comm,%cpu,%mem --sort=-%cpu | head -8"),
+    ("Ağ adresleri", "ip -br addr"),
+    ("Son sistem kayıtları", "journalctl -n 10 --no-pager -o short"),
+    ("tmux paneli", "tmux capture-pane -p"),
+    ("Çalan müzik", "playerctl metadata --format '{{artist}} – {{title}}'"),
 ]
 
 POSITIONS = [  # (anahtar, görünen ad, üst, alt, sol, sağ)
@@ -500,9 +504,23 @@ def last_lines(text, n):
     return text
 
 
+def _live_of(agent):
+    try:
+        keys = live_keys()
+    except Exception:
+        return []
+    if agent == "claude":
+        return [k for k in keys if "/.claude/" in k]
+    if agent == "codex":
+        return [k for k in keys if "/.codex/" in k]
+    return [k for k in keys if k.startswith("opencode:")]
+
+
 def latest_transcript():
-    files = glob.glob(os.path.join(CLAUDE_PROJECTS, "*", "*.jsonl"))
-    return max(files, key=lambda p: os.path.getmtime(p), default=None)
+    """Terminalde açık oturumlardan en son değişeni; yoksa en yeni kayıt."""
+    live = _live_of("claude")
+    files = live or glob.glob(os.path.join(CLAUDE_PROJECTS, "*", "*.jsonl"))
+    return max(files, key=mtime_of, default=None)
 
 
 def clean_md(s):
@@ -521,8 +539,9 @@ AGENT_NAMES = {"claude": "Claude Code", "codex": "Codex", "opencode": "OpenCode"
 
 
 def latest_codex():
-    files = glob.glob(os.path.join(CODEX_SESSIONS, "*", "*", "*", "rollout-*.jsonl"))
-    return max(files, key=lambda p: os.path.getmtime(p), default=None)
+    live = _live_of("codex")
+    files = live or glob.glob(os.path.join(CODEX_SESSIONS, "*", "*", "*", "rollout-*.jsonl"))
+    return max(files, key=mtime_of, default=None)
 
 
 def mtime_of(*paths):
@@ -549,7 +568,14 @@ def agent_state(cfg):
         w = OPENCODE_DB + "-wal"
         cands["opencode"] = (mtime_of(OPENCODE_DB, w),
                              (file_sig(OPENCODE_DB), file_sig(w)))
-    agent = max(cands, key=lambda k: cands[k][0]) if want == "auto" else want
+    if want == "auto":
+        # Açık oturumu olan asistanlar öncelikli (arka plan sunucuları da dosya
+        # değiştirebildiği için yalnızca değişiklik zamanına bakmak yanıltıcı)
+        live = {a for a in cands if _live_of(a)}
+        pool = live or set(cands)
+        agent = max(pool, key=lambda k: cands[k][0])
+    else:
+        agent = want
     return agent, cands[agent][1]
 
 
@@ -603,9 +629,12 @@ def opencode_entries():
         return None
     try:
         con = sqlite3.connect("file:%s?mode=ro" % OPENCODE_DB, uri=True, timeout=1)
+        live = [k[len("opencode:"):] for k in _live_of("opencode")]
         row = con.execute(
-            "SELECT id FROM session_v2 WHERE parent_id IS NULL "
-            "ORDER BY time_updated DESC LIMIT 1").fetchone()
+            "SELECT id FROM session_v2 WHERE parent_id IS NULL %s"
+            "ORDER BY time_updated DESC LIMIT 1"
+            % ("AND id IN (%s) " % ",".join("?" * len(live)) if live else ""),
+            live).fetchone()
         if not row:
             return None
         sid = row[0]
@@ -851,7 +880,7 @@ def session_state(s, now=None):
     live = s.get("live")
     if live is False or (live is None and idle > ACTIVE_WINDOW):
         return "idle"          # terminali kapanmış (ya da uzun süredir değişmemiş)
-    if s["kind"] == "end":
+    if s["kind"] in ("end", None):      # None: henüz hiç mesaj yok
         return "waiting"
     if s["kind"] == "approval" or (s["kind"] == "tool" and idle > PENDING_AFTER):
         return "pending"
@@ -916,6 +945,30 @@ def _rollout_cwd(path):
 _LIVE = {"t": 0, "keys": set()}
 
 
+def _claude_continued(path):
+    """Claude Code bir konuşmayı başka bir oturuma (ör. arka plan sürecine) devredince
+    eski kaydın sonuna "continued-in" yazar; zinciri izleyip güncel kaydı bul."""
+    for _ in range(5):
+        nxt = None
+        for line in read_tail(path, 65536).splitlines()[::-1]:
+            if '"continued-in"' in line:
+                try:
+                    nxt = json.loads(line).get("continuedInSessionId")
+                except ValueError:
+                    pass
+                break
+        if not nxt:
+            break
+        found = glob.glob(os.path.join(CLAUDE_PROJECTS, "*", nxt + ".jsonl"))
+        if not found:
+            break
+        tail = read_tail(found[0], 400_000)
+        if '"type":"user"' not in tail and '"type":"assistant"' not in tail:
+            break                  # devralan kayıtta henüz mesaj yok: eskisi geçerli
+        path = found[0]
+    return path
+
+
 def live_keys():
     """Terminalde açık oturumların anahtarları (1 sn önbellekli)."""
     if time.time() - _LIVE["t"] < 1:
@@ -928,10 +981,12 @@ def live_keys():
                 d = json.load(fh)
         except (OSError, ValueError):
             continue
-        if _pid_alive(d.get("pid")) and d.get("sessionId"):
+        # kind "bg": Claude Code'un arka plan süreçleri; terminalde açık oturum değil
+        if (d.get("kind", "interactive") == "interactive" and _pid_alive(d.get("pid"))
+                and d.get("sessionId")):
             for t in glob.glob(os.path.join(CLAUDE_PROJECTS, "*",
                                             d["sessionId"] + ".jsonl")):
-                keys.add(t)
+                keys.add(_claude_continued(t))
     procs = _agent_processes()
     # Codex: istemcinin çalıştığı klasördeki en yeni oturum
     if procs["codex"]:
@@ -965,8 +1020,9 @@ def followed_status(agent):
     elif agent == "codex":
         s = codex_status(latest_codex())
     else:
-        oc = opencode_statuses(limit=1)
-        s = oc[0] if oc else None
+        live = set(_live_of("opencode"))
+        oc = opencode_statuses(limit=50 if live else 1)
+        s = next((x for x in oc if x["key"] in live), oc[0] if oc else None)
     if s:
         s["live"] = s["key"] in live_keys()
     return s
@@ -1036,8 +1092,6 @@ def agent_header(agent, cfg):
     width = int(cfg.get("wrap_width") or 70)
     followed = followed_status(agent)
     sessions = active_sessions() if want_list else []
-    if followed and sessions and all(x["key"] != followed["key"] for x in sessions):
-        sessions.insert(0, followed)       # izlenen oturum boşta olsa da listede kalsın
     lines = []
     if len(sessions) >= 2:
         for s in sessions[:6]:
@@ -1528,15 +1582,24 @@ def settings_app():
         win.set_icon_name("preferences-desktop-display")
     win.connect("destroy", Gtk.main_quit)
 
-    # Pencere yüksekliğini ekranın çalışma alanına göre sınırla
-    max_h = 640
+    # Pencere en uzun sekme kadar açılır; yalnızca ekrana sığmazsa kaydırma çıkar
+    max_h = 800
     try:
         disp = Gdk.Display.get_default()
         mon = disp.get_primary_monitor() or disp.get_monitor(0)
-        max_h = min(640, mon.get_workarea().height - 80)
+        max_h = mon.get_workarea().height - 80
     except Exception:
         pass
-    win.set_default_size(500, max_h)
+    win.set_default_size(500, -1)
+
+    def fit_height(grow_only=False):
+        """Görünen içeriğe göre yüksekliği ayarla (en fazla ekranın çalışma alanı kadar).
+        Açılışta show_all() gizli seçenekleri de bir an gösterdiği için gerekli."""
+        w, h = win.get_size()
+        nat = min(win.get_preferred_height_for_width(w)[1], max_h)
+        if not grow_only or nat > h:
+            win.resize(w, nat)
+        return False
 
     outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
     outer.set_border_width(12)
@@ -1564,11 +1627,23 @@ def settings_app():
     notebook = Gtk.Notebook()
     outer.pack_start(notebook, True, True, 0)
 
+    # Alt satır: sürüm ve proje sayfası
+    footer = Gtk.Box(spacing=6)
+    ver = Gtk.Label(label="Glance " + VERSION, xalign=0)
+    ver.get_style_context().add_class("dim-label")
+    footer.pack_start(ver, False, False, 0)
+    footer.pack_end(Gtk.LinkButton.new_with_label(
+        "https://github.com/Wizenghar/Glance", "GitHub"), False, False, 0)
+    outer.pack_end(footer, False, False, 0)
+
     def make_page(title):
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         page.set_border_width(12)
         scr = Gtk.ScrolledWindow()
         scr.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scr.set_propagate_natural_height(True)
+        # sekme başlıkları, Overlay satırı ve alt satır için ~140 px pay bırak
+        scr.set_max_content_height(max(300, max_h - 140))
         scr.add(page)
         notebook.append_page(scr, Gtk.Label(label=title))
         return page
@@ -1862,28 +1937,73 @@ def settings_app():
     cmd_box = Gtk.Box(spacing=6)
     cmd_box.pack_start(cmd_entry, True, True, 0)
 
-    # Hazır komutlar: açılır menü (popover); seçilen komut kutuya yazılıp uygulanır
+    # Hazır komutlar: düzenlenebilir açılır menü (popover). Seçilen komut kutuya
+    # yazılıp uygulanır; komutlar silinebilir, kutudaki komut listeye eklenebilir.
     cmd_menu = Gtk.MenuButton(tooltip_text=_("Hazır komutlar"))
     cmd_pop = Gtk.Popover()
     pop_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
     pop_box.set_border_width(6)
-    for title, command in COMMAND_PRESETS:
-        prog = command.split()[0]
-        if not shutil.which(prog):
-            continue
-        b = Gtk.Button(relief=Gtk.ReliefStyle.NONE)
-        lbl = Gtk.Label(xalign=0, use_markup=True, label="%s\n<small><tt>%s</tt></small>" % (
-            GLib.markup_escape_text(title),
-            GLib.markup_escape_text(command if len(command) <= 48 else command[:46] + "…")))
-        b.add(lbl)
+    builtin_cmds = {c for _n, c in COMMAND_PRESETS}
 
-        def on_preset(_b, c=command):
-            cmd_entry.set_text(c)
-            cmd_pop.popdown()
-            on_cmd(None)
-        b.connect("clicked", on_preset)
-        pop_box.pack_start(b, False, False, 0)
-    pop_box.show_all()
+    def presets():
+        lst = cfg.get("command_presets")
+        return [list(x) for x in (COMMAND_PRESETS if lst is None else lst)]
+
+    def set_presets(lst):
+        cfg["command_presets"] = lst
+        save()
+        fill_presets()
+
+    def fill_presets():
+        for c in pop_box.get_children():
+            pop_box.remove(c)
+        lst = presets()
+        for i, (title, command) in enumerate(lst):
+            if command in builtin_cmds and not shutil.which(command.split()[0]):
+                continue                    # yerleşik ama programı yüklü değil
+            row = Gtk.Box(spacing=2)
+            b = Gtk.Button(relief=Gtk.ReliefStyle.NONE)
+            short = command if len(command) <= 48 else command[:46] + "…"
+            b.add(Gtk.Label(xalign=0, use_markup=True, label="%s\n<small><tt>%s</tt></small>" % (
+                GLib.markup_escape_text(_(title)), GLib.markup_escape_text(short))))
+
+            def on_preset(_b, c=command):
+                cmd_entry.set_text(c)
+                cmd_pop.popdown()
+                on_cmd(None)
+            b.connect("clicked", on_preset)
+            row.pack_start(b, True, True, 0)
+            rm = Gtk.Button.new_from_icon_name("list-remove-symbolic", Gtk.IconSize.BUTTON)
+            rm.set_relief(Gtk.ReliefStyle.NONE)
+            rm.set_valign(Gtk.Align.CENTER)
+            rm.set_tooltip_text(_("Listeden kaldır"))
+            rm.connect("clicked", lambda _b, i=i: set_presets(
+                [x for j, x in enumerate(presets()) if j != i]))
+            row.pack_end(rm, False, False, 0)
+            pop_box.pack_start(row, False, False, 0)
+
+        pop_box.pack_start(Gtk.Separator(), False, False, 4)
+        add_row_box = Gtk.Box(spacing=4)
+        name_entry = Gtk.Entry(placeholder_text=_("Ad (isteğe bağlı)"))
+        add_btn = Gtk.Button(label=_("Kutudaki komutu ekle"))
+
+        def on_add(*_a):
+            command = cmd_entry.get_text().strip()
+            if not command or any(c == command for _n, c in presets()):
+                return
+            set_presets(presets() + [[name_entry.get_text().strip() or command, command]])
+        add_btn.connect("clicked", on_add)
+        name_entry.connect("activate", on_add)
+        add_row_box.pack_start(name_entry, True, True, 0)
+        add_row_box.pack_start(add_btn, False, False, 0)
+        pop_box.pack_start(add_row_box, False, False, 0)
+        if cfg.get("command_presets") is not None:
+            reset = Gtk.Button(label=_("Varsayılan listeye dön"), relief=Gtk.ReliefStyle.NONE)
+            reset.connect("clicked", lambda _b: set_presets(None))
+            pop_box.pack_start(reset, False, False, 0)
+        pop_box.show_all()
+
+    fill_presets()
     cmd_pop.add(pop_box)
     cmd_menu.set_popover(cmd_pop)
     cmd_box.pack_start(cmd_menu, False, False, 0)
@@ -2183,6 +2303,8 @@ def settings_app():
                extra_lbl: t == "claude", extra_box: t == "claude"}
         for w, v in vis.items():
             w.set_visible(v)
+        if win.get_mapped():           # ör. Konsole listesi açıldı: gerekirse büyü
+            GLib.idle_add(fit_height, True)
         tv.set_editable(t == "app")
         for b in edit_btns:
             b.set_sensitive(t == "app")
@@ -2252,6 +2374,7 @@ def settings_app():
 
     win.show_all()
     update_ui()
+    GLib.idle_add(fit_height)
     for a in sc_state["rows"]:
         GLib.timeout_add(600, update_sc_status, a)
     poll()
@@ -2261,6 +2384,9 @@ def settings_app():
 def main():
     args = sys.argv[1:]
     cmd = args[0] if args else "ayarlar"
+    if cmd in ("--version", "-V", "version", "surum", "sürüm"):
+        print("Glance", VERSION)
+        return
     if cmd == "daemon":
         daemon()
     elif cmd in ("ayarlar", "settings"):

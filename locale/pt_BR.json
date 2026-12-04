@@ -103,7 +103,7 @@
  "Kaynak:": "Fonte:",
  "Overlay kapatıldı.": "Overlay encerrado.",
  "Overlay çalışmıyor.": "O overlay não está em execução.",
- "__usage__": "Glance — overlay na tela\n\nUso:\n  glance                  abre a janela de configurações (também inicia o overlay)\n  glance start            inicia o overlay em segundo plano\n  glance write \"texto\"    substitui o texto\n  glance append \"linha\"   adiciona uma linha\n  glance clear            limpa o texto (o overlay é ocultado)\n  glance toggle           mostra / oculta o overlay\n  glance source app|file|claude|command|terminal\n  glance quit             encerra o overlay\n\nOs comandos em turco também funcionam: baslat, yaz, ekle, sil, goster-gizle, kaynak, kapat",
+ "__usage__": "Glance — overlay na tela\n\nUso:\n  glance                  abre a janela de configurações (também inicia o overlay)\n  glance start            inicia o overlay em segundo plano\n  glance write \"texto\"    substitui o texto\n  glance append \"linha\"   adiciona uma linha\n  glance clear            limpa o texto (o overlay é ocultado)\n  glance toggle           mostra / oculta o overlay\n  glance source app|file|claude|command|terminal\n  glance quit             encerra o overlay\n  glance --version        mostra a versão\n\nOs comandos em turco também funcionam: baslat, yaz, ekle, sil, goster-gizle, kaynak, kapat",
  "Ek bilgiler": "Informações extras",
  "Durum satırı (bağlam doluluğu, limitler)": "Linha de status (contexto usado, limites)",
  "Diğer etkin oturumları listele": "Listar outras sessões ativas",
@@ -120,5 +120,9 @@
  "Vurgu süresi": "Destacar por",
  "%d dk": "%d min",
  "Bu masaüstü pencereleri her şeyin üstünde tutmayı desteklemiyor (ör. GNOME Wayland). Overlay normal bir pencere olarak açılıyor; diğer pencerelerin altında kalabilir. X11 oturumunda ya da KDE, Sway, Hyprland gibi masaüstlerinde tam çalışır.": "Este ambiente não consegue manter janelas acima de tudo (ex.: GNOME Wayland). O overlay abre como uma janela normal e pode ficar atrás de outras janelas. Funciona totalmente em uma sessão X11 ou em ambientes como KDE, Sway e Hyprland.",
- "Genel kısayollar yalnızca KDE Plasma'da çalışır. Diğer masaüstlerinde kendi klavye kısayolu ayarlarınıza şu komutu ekleyin: glance goster-gizle": "Os atalhos globais só funcionam no KDE Plasma. Em outros ambientes, adicione este comando nas suas próprias configurações de atalhos de teclado: glance toggle"
+ "Genel kısayollar yalnızca KDE Plasma'da çalışır. Diğer masaüstlerinde kendi klavye kısayolu ayarlarınıza şu komutu ekleyin: glance goster-gizle": "Os atalhos globais só funcionam no KDE Plasma. Em outros ambientes, adicione este comando nas suas próprias configurações de atalhos de teclado: glance toggle",
+ "Listeden kaldır": "Remover da lista",
+ "Ad (isteğe bağlı)": "Nome (opcional)",
+ "Kutudaki komutu ekle": "Adicionar o comando da caixa",
+ "Varsayılan listeye dön": "Restaurar a lista padrão"
 }

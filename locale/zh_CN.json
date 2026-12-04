@@ -103,7 +103,7 @@
  "Kaynak:": "来源：",
  "Overlay kapatıldı.": "悬浮层已停止。",
  "Overlay çalışmıyor.": "悬浮层未运行。",
- "__usage__": "Glance — 屏幕悬浮层\n\n用法：\n  glance                  打开设置窗口（同时启动悬浮层）\n  glance start            在后台启动悬浮层\n  glance write \"文本\"     替换文本\n  glance append \"行\"      追加一行\n  glance clear            清除文本（悬浮层会隐藏）\n  glance toggle           显示 / 隐藏悬浮层\n  glance source app|file|claude|command|terminal\n  glance quit             停止悬浮层\n\n也可以使用土耳其语命令：baslat, yaz, ekle, sil, goster-gizle, kaynak, kapat",
+ "__usage__": "Glance — 屏幕悬浮层\n\n用法：\n  glance                  打开设置窗口（同时启动悬浮层）\n  glance start            在后台启动悬浮层\n  glance write \"文本\"     替换文本\n  glance append \"行\"      追加一行\n  glance clear            清除文本（悬浮层会隐藏）\n  glance toggle           显示 / 隐藏悬浮层\n  glance source app|file|claude|command|terminal\n  glance quit             停止悬浮层\n  glance --version        显示版本\n\n也可以使用土耳其语命令：baslat, yaz, ekle, sil, goster-gizle, kaynak, kapat",
  "Ek bilgiler": "附加信息",
  "Durum satırı (bağlam doluluğu, limitler)": "状态行（上下文占用、限额）",
  "Diğer etkin oturumları listele": "列出其他活动会话",
@@ -120,5 +120,9 @@
  "Vurgu süresi": "高亮时长",
  "%d dk": "%d 分钟",
  "Bu masaüstü pencereleri her şeyin üstünde tutmayı desteklemiyor (ör. GNOME Wayland). Overlay normal bir pencere olarak açılıyor; diğer pencerelerin altında kalabilir. X11 oturumunda ya da KDE, Sway, Hyprland gibi masaüstlerinde tam çalışır.": "此桌面无法让窗口始终置顶（如 GNOME Wayland）。悬浮层会以普通窗口打开，可能被其他窗口遮挡。在 X11 会话或 KDE、Sway、Hyprland 等桌面上可完整运行。",
- "Genel kısayollar yalnızca KDE Plasma'da çalışır. Diğer masaüstlerinde kendi klavye kısayolu ayarlarınıza şu komutu ekleyin: glance goster-gizle": "全局快捷键仅在 KDE Plasma 中可用。在其他桌面上，请在系统的键盘快捷键设置中添加此命令：glance toggle"
+ "Genel kısayollar yalnızca KDE Plasma'da çalışır. Diğer masaüstlerinde kendi klavye kısayolu ayarlarınıza şu komutu ekleyin: glance goster-gizle": "全局快捷键仅在 KDE Plasma 中可用。在其他桌面上，请在系统的键盘快捷键设置中添加此命令：glance toggle",
+ "Listeden kaldır": "从列表中移除",
+ "Ad (isteğe bağlı)": "名称（可选）",
+ "Kutudaki komutu ekle": "添加输入框中的命令",
+ "Varsayılan listeye dön": "恢复默认列表"
 }

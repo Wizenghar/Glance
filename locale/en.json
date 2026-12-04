@@ -103,7 +103,7 @@
  "Kaynak:": "Source:",
  "Overlay kapatıldı.": "Overlay stopped.",
  "Overlay çalışmıyor.": "Overlay is not running.",
- "__usage__": "Glance — on-screen overlay\n\nUsage:\n  glance                  open the settings window (also starts the overlay)\n  glance start            start the overlay in the background\n  glance write \"text\"     replace the text\n  glance append \"line\"    append a line\n  glance clear            clear the text (overlay hides)\n  glance toggle           show / hide the overlay\n  glance source app|file|claude|command|terminal\n  glance quit             stop the overlay\n\nTurkish commands also work: baslat, yaz, ekle, sil, goster-gizle, kaynak, kapat",
+ "__usage__": "Glance — on-screen overlay\n\nUsage:\n  glance                  open the settings window (also starts the overlay)\n  glance start            start the overlay in the background\n  glance write \"text\"     replace the text\n  glance append \"line\"    append a line\n  glance clear            clear the text (overlay hides)\n  glance toggle           show / hide the overlay\n  glance source app|file|claude|command|terminal\n  glance quit             stop the overlay\n  glance --version        show the version\n\nTurkish commands also work: baslat, yaz, ekle, sil, goster-gizle, kaynak, kapat",
  "Ek bilgiler": "Extra info",
  "Durum satırı (bağlam doluluğu, limitler)": "Status line (context fill, limits)",
  "Diğer etkin oturumları listele": "List other active sessions",
@@ -120,5 +120,9 @@
  "Vurgu süresi": "Highlight for",
  "%d dk": "%d min",
  "Bu masaüstü pencereleri her şeyin üstünde tutmayı desteklemiyor (ör. GNOME Wayland). Overlay normal bir pencere olarak açılıyor; diğer pencerelerin altında kalabilir. X11 oturumunda ya da KDE, Sway, Hyprland gibi masaüstlerinde tam çalışır.": "This desktop can't keep windows above everything (e.g. GNOME Wayland). The overlay opens as a normal window and may end up behind other windows. It works fully in an X11 session or on desktops like KDE, Sway and Hyprland.",
- "Genel kısayollar yalnızca KDE Plasma'da çalışır. Diğer masaüstlerinde kendi klavye kısayolu ayarlarınıza şu komutu ekleyin: glance goster-gizle": "Global shortcuts only work on KDE Plasma. On other desktops, add this command in your own keyboard shortcut settings: glance toggle"
+ "Genel kısayollar yalnızca KDE Plasma'da çalışır. Diğer masaüstlerinde kendi klavye kısayolu ayarlarınıza şu komutu ekleyin: glance goster-gizle": "Global shortcuts only work on KDE Plasma. On other desktops, add this command in your own keyboard shortcut settings: glance toggle",
+ "Listeden kaldır": "Remove from list",
+ "Ad (isteğe bağlı)": "Name (optional)",
+ "Kutudaki komutu ekle": "Add the command in the box",
+ "Varsayılan listeye dön": "Restore the default list"
 }

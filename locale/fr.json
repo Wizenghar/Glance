@@ -103,7 +103,7 @@
  "Kaynak:": "Source :",
  "Overlay kapatıldı.": "Overlay arrêté.",
  "Overlay çalışmıyor.": "L'overlay n'est pas en cours d'exécution.",
- "__usage__": "Glance — overlay à l'écran\n\nUtilisation :\n  glance                  ouvre la fenêtre des paramètres (démarre aussi l'overlay)\n  glance start            démarre l'overlay en arrière-plan\n  glance write \"texte\"    remplace le texte\n  glance append \"ligne\"   ajoute une ligne\n  glance clear            efface le texte (l'overlay se masque)\n  glance toggle           affiche / masque l'overlay\n  glance source app|file|claude|command|terminal\n  glance quit             arrête l'overlay\n\nLes commandes en turc fonctionnent aussi : baslat, yaz, ekle, sil, goster-gizle, kaynak, kapat",
+ "__usage__": "Glance — overlay à l'écran\n\nUtilisation :\n  glance                  ouvre la fenêtre des paramètres (démarre aussi l'overlay)\n  glance start            démarre l'overlay en arrière-plan\n  glance write \"texte\"    remplace le texte\n  glance append \"ligne\"   ajoute une ligne\n  glance clear            efface le texte (l'overlay se masque)\n  glance toggle           affiche / masque l'overlay\n  glance source app|file|claude|command|terminal\n  glance quit             arrête l'overlay\n  glance --version        affiche la version\n\nLes commandes en turc fonctionnent aussi : baslat, yaz, ekle, sil, goster-gizle, kaynak, kapat",
  "Ek bilgiler": "Infos supplémentaires",
  "Durum satırı (bağlam doluluğu, limitler)": "Ligne d'état (contexte utilisé, limites)",
  "Diğer etkin oturumları listele": "Lister les autres sessions actives",
@@ -120,5 +120,9 @@
  "Vurgu süresi": "Mise en évidence",
  "%d dk": "%d min",
  "Bu masaüstü pencereleri her şeyin üstünde tutmayı desteklemiyor (ör. GNOME Wayland). Overlay normal bir pencere olarak açılıyor; diğer pencerelerin altında kalabilir. X11 oturumunda ya da KDE, Sway, Hyprland gibi masaüstlerinde tam çalışır.": "Ce bureau ne peut pas garder des fenêtres au-dessus de tout (ex. GNOME Wayland). L'overlay s'ouvre comme une fenêtre normale et peut passer derrière d'autres fenêtres. Il fonctionne pleinement dans une session X11 ou sur des bureaux comme KDE, Sway et Hyprland.",
- "Genel kısayollar yalnızca KDE Plasma'da çalışır. Diğer masaüstlerinde kendi klavye kısayolu ayarlarınıza şu komutu ekleyin: glance goster-gizle": "Les raccourcis globaux ne fonctionnent que sous KDE Plasma. Sur les autres bureaux, ajoutez cette commande dans vos propres paramètres de raccourcis clavier : glance toggle"
+ "Genel kısayollar yalnızca KDE Plasma'da çalışır. Diğer masaüstlerinde kendi klavye kısayolu ayarlarınıza şu komutu ekleyin: glance goster-gizle": "Les raccourcis globaux ne fonctionnent que sous KDE Plasma. Sur les autres bureaux, ajoutez cette commande dans vos propres paramètres de raccourcis clavier : glance toggle",
+ "Listeden kaldır": "Retirer de la liste",
+ "Ad (isteğe bağlı)": "Nom (facultatif)",
+ "Kutudaki komutu ekle": "Ajouter la commande du champ",
+ "Varsayılan listeye dön": "Rétablir la liste par défaut"
 }

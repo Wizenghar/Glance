@@ -90,6 +90,7 @@ glance ekle "satır"         # alta satır ekle
 glance sil                  # metni temizle (kutu gizlenir)
 glance kaynak app|file|claude|command|terminal
 glance kapat                # Glance'i kapat
+glance --version            # sürümü göster
 ```
 
 İngilizce komutlar da çalışır: `start`, `write`, `append`, `clear`, `toggle`,
@@ -105,7 +106,8 @@ overlay geçici gizlenir, kaynak değiştirilir ya da Glance kapatılır.
 - **Kaynak:** gösterilecek kaynak ve ona ait seçenekler. *Terminal komutu* seçiliyken
   komut kutusunun yanındaki ⌄ düğmesi hazır komutların listesini açar (çalışma süresi,
   bellek, disk, sıcaklıklar, NVIDIA ekran kartı, en çok işlemci kullananlar …);
-  yalnızca sistemde yüklü olanlar listelenir.
+  yalnızca sistemde yüklü olanlar listelenir. Liste düzenlenebilir: − ile komut silinir,
+  kutudaki komut istediğiniz bir adla eklenir, tek tıkla varsayılan listeye dönülür.
 - **Metin:** ekrandaki metni yazma / önizleme
 - **Kısayollar:** genel klavye kısayolları (aşağıya bakın)
 - **Dil:** Otomatik (sistem dili), Türkçe, English, Deutsch, Español, Français,

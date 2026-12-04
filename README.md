@@ -93,6 +93,7 @@ glance clear                # clear the text (the box hides)
 glance toggle               # hide / show
 glance source app|file|claude|command|terminal
 glance quit                 # quit Glance
+glance --version            # show the version
 ```
 
 The Turkish commands (`ayarlar`, `baslat`, `yaz`, `ekle`, `sil`, `goster-gizle`,
@@ -107,7 +108,9 @@ settings, temporarily hides the overlay, switches the source or quits Glance.
   background opacity, font size, margin, text and background color
 - **Source:** what to show and its options. For *Terminal command*, the ⌄ button next
   to the command box opens a list of ready-made commands (uptime, memory, disk,
-  temperatures, NVIDIA GPU, top processes, …); only installed ones are listed.
+  temperatures, NVIDIA GPU, top processes, …); only installed ones are listed. The list is
+  editable: remove entries with −, add the command in the box under a name of your choice,
+  or restore the default list.
 - **Text:** write / preview the on-screen text
 - **Shortcuts:** global keyboard shortcuts (see below)
 - **Language:** Automatic (system language), Türkçe, English, Deutsch, Español,
