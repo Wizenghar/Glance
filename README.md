@@ -1,122 +1,133 @@
 # Glance
 
-Ekranın üstünde, tüm pencerelerin önünde duran yarı saydam bir yazı kutusu.
-FPS sayaçları gibi köşede durur, fare tıklamalarını alttaki pencereye geçirir.
+**English** | [Türkçe](README.tr.md)
 
-KDE Plasma (Wayland) için yazıldı; Bazzite / Fedora Kinoite üzerinde test edildi.
+A semi-transparent text box that sits on top of every window, in a screen corner
+like an FPS counter. Mouse clicks pass straight through to the window underneath.
 
-## Ne gösterebilir?
+Written for KDE Plasma (Wayland); tested on Bazzite / Fedora Kinoite.
 
-| Kaynak | Açıklama |
+![Glance showing a Claude Code session in the top-right corner](docs/screenshots/overlay-en.png)
+
+| General | Source | Shortcuts |
+|---|---|---|
+| ![General tab](docs/screenshots/settings-general-en.png) | ![Source tab](docs/screenshots/settings-source-en.png) | ![Shortcuts tab](docs/screenshots/settings-shortcuts-en.png) |
+
+## What can it show?
+
+| Source | Description |
 |---|---|
-| **Uygulama / Claude** | Ayarlar penceresinden ya da `glance yaz` komutuyla yazılan metin |
-| **Metin dosyası** | Seçilen dosya her kaydedildiğinde güncellenir (son N satır seçilebilir) |
-| **Yapay zeka oturumu** | Claude Code, Codex veya OpenCode oturumunun son mesajları; *Otomatik* en son kullanılanı izler |
-| **Terminal komutu** | Bir komutu belirli aralıkla çalıştırıp çıktısını gösterir (`sensors`, `uptime`, `tmux capture-pane -p` …) |
-| **Konsole terminali** | Açık bir Konsole sekmesinin ekranını, terminale hiçbir şey yazmadan D-Bus üzerinden gösterir |
+| **App / Claude** | Text typed in the settings window or written with `glance write` |
+| **Text file** | Updates every time the chosen file is saved (optionally only the last N lines) |
+| **AI session** | Latest messages and tool calls of a Claude Code, Codex or OpenCode session; *Automatic* follows the most recently used one |
+| **Terminal command** | Runs a command at an interval and shows its output (`sensors`, `uptime`, `tmux capture-pane -p` …) |
+| **Konsole terminal** | Mirrors an open Konsole tab over D-Bus, without typing anything into the terminal |
 
-## Kurulum
+## Installation
 
 ```bash
+git clone https://github.com/Wizenghar/Glance.git
+cd Glance
 ./install.sh
 ```
 
-- `~/.local/bin/glance` bu klasördeki `glance` dosyasına bağlanır; projede yapılan
-  değişiklikler hemen geçerli olur (çalışan Glance'i yeniden başlatmak yeterli).
-- Uygulama menüsüne **Glance** kısayolu eklenir.
+- `~/.local/bin/glance` becomes a symlink to the `glance` script in this folder, so
+  changes to the project take effect immediately (just restart Glance).
+- A **Glance** entry is added to the application menu.
 
-Kaldırmak için `./uninstall.sh` (ayarlarla birlikte: `./uninstall.sh --hepsi`).
+To uninstall: `./uninstall.sh` (including settings: `./uninstall.sh --hepsi`).
 
-### Gereksinimler
+### Requirements
 
 - Python 3, PyGObject, GTK 3
-- `gtk-layer-shell` (pencereyi her şeyin üstünde tutmak için)
-- `libappindicator-gtk3` (sistem tepsisi simgesi; yoksa Glance simgesiz çalışır)
-- Konsole kaynağı için Konsole 23.08+ (`getAllDisplayedText` D-Bus metodu)
+- `gtk-layer-shell` (keeps the window above everything)
+- `libappindicator-gtk3` (system tray icon; without it Glance runs without an icon)
+- Konsole 23.08+ for the Konsole source (`getAllDisplayedText` D-Bus method)
 
-## Kullanım
+## Usage
 
 ```bash
-glance                      # ayarlar penceresi (Glance kapalıysa başlatır)
-glance baslat               # yalnızca overlay'i arka planda başlat
-glance yaz "metin"          # ekrandaki metni değiştir
-glance ekle "satır"         # alta satır ekle
-glance sil                  # metni temizle (kutu gizlenir)
-glance kaynak app|file|claude|command|terminal
-glance kapat                # Glance'i kapat
+glance                      # settings window (starts Glance if it isn't running)
+glance start                # start only the overlay, in the background
+glance write "text"         # replace the on-screen text
+glance append "line"        # add a line at the bottom
+glance clear                # clear the text (the box hides)
+glance toggle               # hide / show
+glance source app|file|claude|command|terminal
+glance quit                 # quit Glance
 ```
 
-İngilizce komutlar da çalışır: `start`, `write`, `append`, `clear`, `toggle`,
-`source`, `quit`. Gizle/göster için: `glance goster-gizle` (ya da `glance toggle`).
+The Turkish commands (`ayarlar`, `baslat`, `yaz`, `ekle`, `sil`, `goster-gizle`,
+`kaynak`, `kapat`) work too.
 
-Glance çalışırken sistem tepsisinde bir simge görünür. Menüsünden ayarlar açılır,
-overlay geçici gizlenir, kaynak değiştirilir ya da Glance kapatılır.
+While Glance is running, an icon appears in the system tray. Its menu opens the
+settings, temporarily hides the overlay, switches the source or quits Glance.
 
-### Ayarlar penceresi
+### Settings window
 
-- **Genel:** 9 konum (köşeler, kenar ortaları, ekran ortası), arka plan opaklığı,
-  yazı boyutu, kenar boşluğu, yazı ve arka plan rengi
-- **Kaynak:** gösterilecek kaynak ve ona ait seçenekler
-- **Metin:** ekrandaki metni yazma / önizleme
-- **Kısayollar:** genel klavye kısayolları (aşağıya bakın)
-- **Dil:** Otomatik (sistem dili), Türkçe veya English. Değişince Glance kendini
-  yeniden başlatır; tepsi menüsü ve KDE'deki kısayol adları da dile uyar.
+- **General:** language, 9 positions (corners, edge centers, screen center),
+  background opacity, font size, margin, text and background color
+- **Source:** what to show and its options
+- **Text:** write / preview the on-screen text
+- **Shortcuts:** global keyboard shortcuts (see below)
+- **Language:** Automatic (system language), Türkçe or English. Glance restarts itself
+  when it changes; the tray menu and the shortcut names in KDE follow the language.
 
-### Klavye kısayolları
+### Keyboard shortcuts
 
-| Eylem | Varsayılan |
+| Action | Default |
 |---|---|
-| Göster / gizle | `Meta+5` (Süper+5) |
-| Ayarları aç | — |
-| Sonraki kaynak | — |
+| Show / hide | `Meta+5` (Super+5) |
+| Open settings | — |
+| Next source | — |
 
-Kısayol düğmesine tıklayıp yeni tuş kombinasyonuna basın (Esc: iptal,
-Backspace: kaldır). Kısayollar KDE'nin KGlobalAccel servisine kaydedilir; Glance
-çalışırken her yerde çalışır ve *Sistem Ayarları → Klavye → Kısayollar → Glance*
-altından da değiştirilebilir. Seçilen tuş başka bir kısayolda kullanılıyorsa ayarlar
-penceresi uyarır ve **Devral** düğmesiyle tuş diğer kısayoldan alınabilir.
+Click a shortcut button and press the new key combination (Esc: cancel,
+Backspace: remove). Shortcuts are registered with KDE's KGlobalAccel service; they
+work everywhere while Glance is running and can also be changed under
+*System Settings → Keyboard → Shortcuts → Glance*. If the chosen key is already used
+by another shortcut, the settings window warns you, and the **Take over** button
+takes the key from the other shortcut.
 
-> Plasma'da `Meta+5` varsayılan olarak *5. Görev Yöneticisi Girdisini Etkinleştir*
-> kısayoludur; Glance'te kullanmak için **Devral**'a basın.
+> In Plasma, `Meta+5` is by default the *Activate Task Manager Entry 5* shortcut;
+> press **Take over** to use it for Glance.
 
 ## Logo
 
-`assets/glance.svg` (uygulama simgesi) ve `assets/glance-symbolic.svg` (tek renkli
-tepsi simgesi; KDE `ColorScheme-Text` sınıfıyla panel rengine uyar). Logoyu Codex CLI
-tasarladı: göz, gözbebeği olarak yuvarlak kare ve köşedeki küçük kare
-(ekranın köşesindeki overlay kutusu).
+`assets/glance.svg` (application icon) and `assets/glance-symbolic.svg` (monochrome
+tray icon; follows the panel color via KDE's `ColorScheme-Text` class). The logo was
+designed by Codex CLI: an eye, a rounded square as the pupil and a small square in
+the corner (the overlay box in the corner of the screen).
 
-## Dosyalar
+## Files
 
-| Yol | İçerik |
+| Path | Contents |
 |---|---|
-| `~/.config/glance.json` | Ayarlar |
-| `~/.cache/glance.txt` | *Uygulama* kaynağının metni |
-| `~/.cache/glance.pid` | Çalışan overlay'in süreç numarası |
+| `~/.config/glance.json` | Settings |
+| `~/.cache/glance.txt` | Text of the *App* source |
+| `~/.cache/glance.pid` | Process ID of the running overlay |
 
-## Nasıl çalışır?
+## How it works
 
-- **Overlay:** `gtk-layer-shell` ile Wayland'in *overlay* katmanına yerleşen bir GTK
-  penceresi. Giriş bölgesi boş bırakıldığı için tıklamalar alttaki pencereye geçer.
-  Aynı anda yalnızca bir örnek çalışır (`flock`).
-- **Ayar değişiklikleri:** Overlay ayar dosyasını izler; ayarlar penceresindeki
-  değişiklikler anında uygulanır.
-- **Claude Code:** `~/.claude/projects/*/*.jsonl` konuşma kayıtları
+- **Overlay:** a GTK window placed on Wayland's *overlay* layer with `gtk-layer-shell`.
+  Its input region is empty, so clicks go to the window below. Only one instance
+  runs at a time (`flock`).
+- **Settings changes:** the overlay watches the settings file; changes made in the
+  settings window apply instantly.
+- **Claude Code:** `~/.claude/projects/*/*.jsonl` conversation logs
 - **Codex:** `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`
-- **OpenCode:** `~/.local/share/opencode/opencode.db` (SQLite, salt okunur açılır)
-- **Konsole:** `org.kde.konsole-*` D-Bus servislerindeki
-  `org.kde.konsole.Session.getAllDisplayedText`
+- **OpenCode:** `~/.local/share/opencode/opencode.db` (SQLite, opened read-only)
+- **Konsole:** `org.kde.konsole.Session.getAllDisplayedText` on the
+  `org.kde.konsole-*` D-Bus services
 
-## Bilinen sınırlamalar
+## Known limitations
 
-- Kısayollar yalnızca KDE Plasma'da ve Glance çalışırken etkindir.
+- Shortcuts only work on KDE Plasma and while Glance is running.
+- It may not appear over exclusive-fullscreen games; it does appear in windowed /
+  borderless mode. For in-game FPS, use MangoHud.
+- The text file source updates when the editor **saves** the file.
+- Terminals other than Konsole need tmux + the *Terminal command* source.
+- If the Claude Code / Codex / OpenCode log formats change, that source may appear empty.
 
-- Tam ekran (exclusive fullscreen) oyunlarda görünmeyebilir; pencereli / kenarlıksız
-  modda görünür. Oyun içi FPS için MangoHud kullanın.
-- Metin dosyası kaynağı, editör dosyayı **kaydettiğinde** güncellenir.
-- Konsole dışındaki terminaller için tmux + *Terminal komutu* kaynağı gerekir.
-- Claude Code / Codex / OpenCode kayıt biçimleri değişirse ilgili kaynak boş görünebilir.
+## License
 
-## Lisans
-
-MIT — ayrıntılar için [LICENSE](LICENSE) dosyasına bakın.
+MIT — see [LICENSE](LICENSE).
