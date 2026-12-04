@@ -847,8 +847,9 @@ def opencode_statuses(since=None, limit=6):
 
 def session_state(s, now=None):
     idle = (now or time.time()) - s["mtime"]
-    if idle > ACTIVE_WINDOW:
-        return "idle"
+    live = s.get("live")
+    if live is False or (live is None and idle > ACTIVE_WINDOW):
+        return "idle"          # terminali kapanmış (ya da uzun süredir değişmemiş)
     if s["kind"] == "end":
         return "waiting"
     if s["kind"] == "approval" or (s["kind"] == "tool" and idle > PENDING_AFTER):
@@ -856,26 +857,137 @@ def session_state(s, now=None):
     return "working"
 
 
+CLAUDE_SESSIONS = os.path.expanduser("~/.claude/sessions")
+
+
+def _pid_alive(pid):
+    try:
+        os.kill(int(pid), 0)
+        return True
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+def _agent_processes():
+    """Terminalde açık Codex / OpenCode istemcilerinin çalışma klasörleri.
+    Arka plan sunucuları (codex app-server, opencode serve, opencode-pty) sayılmaz."""
+    cwds = {"codex": set(), "opencode": set()}
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit():
+            continue
+        try:
+            with open("/proc/%s/cmdline" % pid, "rb") as f:
+                argv = f.read().split(b"\0")
+        except OSError:
+            continue
+        prog = os.path.basename(argv[0].decode(errors="replace"))
+        args = [a.decode(errors="replace") for a in argv[1:] if a]
+        if prog in ("node", "bun") and args:     # npm ile kurulmuş: node .../codex
+            prog, args = os.path.basename(args[0]), args[1:]
+        if prog == "codex" and "app-server" not in args:
+            agent = "codex"
+        elif prog == "opencode" and not any(a in ("serve", "web", "acp") for a in args):
+            agent = "opencode"
+        else:
+            continue
+        try:
+            cwds[agent].add(os.path.realpath(os.readlink("/proc/%s/cwd" % pid)))
+        except OSError:
+            pass
+    return cwds
+
+
+_ROLLOUT_CWD = {}
+
+
+def _rollout_cwd(path):
+    if path not in _ROLLOUT_CWD:
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                meta = json.loads(f.readline() or "{}")
+            _ROLLOUT_CWD[path] = os.path.realpath(
+                (meta.get("payload") or {}).get("cwd") or "")
+        except (OSError, ValueError):
+            _ROLLOUT_CWD[path] = ""
+    return _ROLLOUT_CWD[path]
+
+
+_LIVE = {"t": 0, "keys": set()}
+
+
+def live_keys():
+    """Terminalde açık oturumların anahtarları (1 sn önbellekli)."""
+    if time.time() - _LIVE["t"] < 1:
+        return _LIVE["keys"]
+    keys = set()
+    # Claude Code: açık her oturum ~/.claude/sessions/<pid>.json yazar
+    for f in glob.glob(os.path.join(CLAUDE_SESSIONS, "*.json")):
+        try:
+            with open(f) as fh:
+                d = json.load(fh)
+        except (OSError, ValueError):
+            continue
+        if _pid_alive(d.get("pid")) and d.get("sessionId"):
+            for t in glob.glob(os.path.join(CLAUDE_PROJECTS, "*",
+                                            d["sessionId"] + ".jsonl")):
+                keys.add(t)
+    procs = _agent_processes()
+    # Codex: istemcinin çalıştığı klasördeki en yeni oturum
+    if procs["codex"]:
+        newest = {}
+        for f in glob.glob(os.path.join(CODEX_SESSIONS, "*", "*", "*", "rollout-*.jsonl")):
+            cwd = _rollout_cwd(f)
+            if cwd in procs["codex"] and mtime_of(f) > mtime_of(newest.get(cwd)):
+                newest[cwd] = f
+        keys.update(newest.values())
+    # OpenCode: istemcinin çalıştığı klasördeki en yeni oturum
+    if procs["opencode"] and os.path.exists(OPENCODE_DB):
+        import sqlite3
+        try:
+            con = sqlite3.connect("file:%s?mode=ro" % OPENCODE_DB, uri=True, timeout=1)
+            for cwd in procs["opencode"]:
+                r = con.execute("SELECT id FROM session_v2 WHERE parent_id IS NULL AND "
+                                "directory=? ORDER BY time_updated DESC LIMIT 1",
+                                (cwd,)).fetchone()
+                if r:
+                    keys.add("opencode:" + r[0])
+            con.close()
+        except sqlite3.Error:
+            pass
+    _LIVE.update(t=time.time(), keys=keys)
+    return keys
+
+
 def followed_status(agent):
     if agent == "claude":
-        return claude_status(latest_transcript())
-    if agent == "codex":
-        return codex_status(latest_codex())
-    oc = opencode_statuses(limit=1)
-    return oc[0] if oc else None
+        s = claude_status(latest_transcript())
+    elif agent == "codex":
+        s = codex_status(latest_codex())
+    else:
+        oc = opencode_statuses(limit=1)
+        s = oc[0] if oc else None
+    if s:
+        s["live"] = s["key"] in live_keys()
+    return s
 
 
 def active_sessions():
-    since = time.time() - ACTIVE_WINDOW
+    """Yalnızca terminalde açık olan oturumlar."""
     out = []
-    for p in glob.glob(os.path.join(CLAUDE_PROJECTS, "*", "*.jsonl")):
-        if mtime_of(p) >= since:
-            out.append(claude_status(p))
-    for p in glob.glob(os.path.join(CODEX_SESSIONS, "*", "*", "*", "rollout-*.jsonl")):
-        if mtime_of(p) >= since:
-            out.append(codex_status(p))
-    out += opencode_statuses(since=since)
-    return sorted((s for s in out if s), key=lambda s: -s["mtime"])
+    for key in live_keys():
+        if key.startswith("opencode:"):
+            continue
+        s = claude_status(key) if "/.claude/" in key else codex_status(key)
+        if s:
+            s["live"] = True
+            out.append(s)
+    oc_live = {k for k in live_keys() if k.startswith("opencode:")}
+    if oc_live:
+        for s in opencode_statuses(limit=50):
+            if s["key"] in oc_live:
+                s["live"] = True
+                out.append(s)
+    return sorted(out, key=lambda s: -s["mtime"])
 
 
 def fmt_tokens(n):
@@ -888,7 +1000,8 @@ def fmt_tokens(n):
     return str(n)
 
 
-def status_line(s):
+def status_line(s, details=True):
+    """details: bağlam doluluğu ve limitler ("Durum satırı" ayarı)."""
     icon = {"working": "●", "waiting": "⏳", "pending": "⚠", "idle": "○"}
     words = {"working": _("çalışıyor"), "waiting": _("sizi bekliyor"),
              "pending": _("onay bekliyor olabilir"), "idle": _("boşta")}
@@ -896,14 +1009,14 @@ def status_line(s):
     name = {"claude": "Claude", "codex": "Codex", "opencode": "OpenCode"}[s["agent"]]
     parts = ["%s %s" % (icon[st], name) + (" · " + s["project"] if s["project"] else ""),
              words[st]]
-    if s["ctx"]:
+    if details and s["ctx"]:
         if s["ctx_max"]:
             parts.append(_("bağlam %s/%s (%%%d)") % (
                 fmt_tokens(s["ctx"]), fmt_tokens(s["ctx_max"]),
                 round(100 * s["ctx"] / s["ctx_max"])))
         else:
             parts.append(_("bağlam %s") % fmt_tokens(s["ctx"]))
-    for minutes, pct in s["limits"]:
+    for minutes, pct in (s["limits"] if details else []):
         span = (_("%d gün") % (minutes // 1440) if minutes % 1440 == 0
                 else _("%d sa") % round(minutes / 60))
         parts.append(_("%s limiti %%%d") % (span, round(pct)))
@@ -928,7 +1041,7 @@ def agent_header(agent, cfg):
     if len(sessions) >= 2:
         for s in sessions[:6]:
             mark = "▸ " if followed and s["key"] == followed["key"] else "  "
-            lines += wrap(status_line(s), width, initial_indent=mark,
+            lines += wrap(status_line(s, want_status), width, initial_indent=mark,
                           subsequent_indent="    ")
     elif want_status and followed:
         lines += wrap(status_line(followed), width, subsequent_indent="  ")

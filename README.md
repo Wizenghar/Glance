@@ -31,7 +31,9 @@ Above the messages, Glance can show (each can be turned off in *Source → Extra
   approval; how full its context window is; and for Codex the 5-hour and weekly
   usage limits.
 - **Other active sessions:** when more than one Claude Code / Codex / OpenCode session
-  changed in the last 30 minutes, a short list of all of them (`▸` marks the one shown).
+  is open in a terminal, a short list of all of them (`▸` marks the one shown).
+  Closed sessions aren't listed; the followed one shows as idle once its terminal closes.
+  Context fill and limits appear in the list only while the status line is on.
 - **Highlight:** an orange frame around the box while the followed assistant is
   waiting for you. It turns off after 1, 5 (default), 10 or 30 minutes.
 

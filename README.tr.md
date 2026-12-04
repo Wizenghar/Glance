@@ -30,8 +30,10 @@ kapatılabilir):
 
 - **Durum satırı:** asistan çalışıyor mu, sizi mi bekliyor, onay mı bekliyor olabilir;
   bağlam penceresinin ne kadarı dolu; Codex için 5 saatlik ve haftalık kullanım limitleri.
-- **Diğer etkin oturumlar:** son 30 dakikada değişen birden fazla Claude Code / Codex /
+- **Diğer etkin oturumlar:** terminalde açık birden fazla Claude Code / Codex /
   OpenCode oturumu varsa hepsinin kısa listesi (`▸` gösterilen oturumu işaretler).
+  Kapatılmış oturumlar listelenmez; izlenen oturumun terminali kapanınca "boşta" görünür.
+  Bağlam doluluğu ve limitler listede yalnızca durum satırı açıkken görünür.
 - **Vurgu:** izlenen asistan sizi beklerken kutunun çevresinde turuncu çerçeve.
   1, 5 (varsayılan), 10 ya da 30 dakika sonra söner.
 
