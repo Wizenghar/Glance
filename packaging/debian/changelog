@@ -1,0 +1,5 @@
+glance (1.1.0-1) unstable; urgency=medium
+
+  * First Debian package.
+
+ -- Wizenghar <64074469+Wizenghar@users.noreply.github.com>  Sat, 05 Dec 2026 03:14:00 +0300

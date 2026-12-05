@@ -60,6 +60,15 @@ gelir: ya bir izin sorusu ya da uzun süren bir komut.
 
 Kaldırmak için `./uninstall.sh` (ayarlarla birlikte: `./uninstall.sh --hepsi`).
 
+### Paketler
+
+- **AppImage:** [sürümler sayfasından](https://github.com/Wizenghar/Glance/releases)
+  `Glance-<sürüm>-x86_64.AppImage` dosyasını indirin, çalıştırılabilir yapıp açın. Python ve
+  GTK içinde olduğu için başka bir şey gerekmez. (Her sürümde otomatik derlenir.)
+- **Sistem geneli kurulum / paketçiler:** `make install PREFIX=/usr` (veriler
+  `/usr/share/glance` altına). Fedora RPM ve Debian paketi tarifleri
+  [`packaging/`](packaging/README.md) klasöründe.
+
 ### Gereksinimler
 
 - Python 3, PyGObject, GTK 3

@@ -1,0 +1,62 @@
+# Glance AppImage tarifi (appimage-builder). Proje kökünden çalıştırın:
+#   VERSION=$(make -s version) appimage-builder --recipe packaging/appimage/AppImageBuilder.yml --skip-test
+# Bağımlılıklar Ubuntu 22.04 paketlerinden alınır; eski tabanda derlenen AppImage yeni
+# dağıtımlarda da çalışır. GitHub'da .github/workflows/appimage.yml her sürümde derler.
+version: 1
+
+script:
+  - rm -rf AppDir
+  - make install DESTDIR=AppDir PREFIX=/usr
+
+AppDir:
+  path: ./AppDir
+  app_info:
+    id: io.github.wizenghar.Glance
+    name: Glance
+    icon: glance
+    version: !ENV ${VERSION}
+    exec: usr/bin/python3
+    exec_args: "$APPDIR/usr/bin/glance $@"
+
+  apt:
+    arch: amd64
+    allow_unauthenticated: false
+    sources:
+      - sourceline: deb [arch=amd64] http://archive.ubuntu.com/ubuntu/ jammy main universe
+        key_url: 'https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x871920D1991BC93C'
+      - sourceline: deb [arch=amd64] http://archive.ubuntu.com/ubuntu/ jammy-updates main universe
+    include:
+      - python3
+      - python3-gi
+      - python3-gi-cairo
+      - gir1.2-gtk-3.0
+      - gir1.2-gtklayershell-0.1
+      - gir1.2-ayatanaappindicator3-0.1
+      - librsvg2-common
+      - adwaita-icon-theme
+    exclude:
+      - humanity-icon-theme
+      - ubuntu-mono
+      - sound-theme-freedesktop
+      - dpkg
+      - apt
+      - perl
+      - perl-base
+
+  files:
+    exclude:
+      - usr/share/man
+      - usr/share/doc/*/changelog.*
+      - usr/share/doc/*/NEWS.*
+      - usr/share/lintian
+      - usr/lib/python3/dist-packages/*/tests
+
+  runtime:
+    env:
+      PYTHONHOME: '${APPDIR}/usr'
+      PYTHONPATH: '${APPDIR}/usr/lib/python3/dist-packages'
+      GI_TYPELIB_PATH: '${APPDIR}/usr/lib/x86_64-linux-gnu/girepository-1.0'
+
+AppImage:
+  arch: x86_64
+  update-information: 'gh-releases-zsync|Wizenghar|Glance|latest|Glance-*x86_64.AppImage.zsync'

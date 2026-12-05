@@ -37,12 +37,18 @@ kbuildsycoca6 >/dev/null 2>&1 || true
 python3 - <<'EOF'
 import gi
 missing = []
-for ns, ver in (("Gtk", "3.0"), ("GtkLayerShell", "0.1"), ("AppIndicator3", "0.1")):
+def has(ns, ver):
     try:
         gi.require_version(ns, ver)
         __import__("gi.repository." + ns)
+        return True
     except (ValueError, ImportError):
+        return False
+for ns, ver in (("Gtk", "3.0"), ("GtkLayerShell", "0.1")):
+    if not has(ns, ver):
         missing.append(ns)
+if not (has("AppIndicator3", "0.1") or has("AyatanaAppIndicator3", "0.1")):
+    missing.append("AppIndicator3")
 if missing:
     print("Uyarı: eksik kütüphaneler:", ", ".join(missing))
     print("  GtkLayerShell → gtk-layer-shell (yalnızca Wayland için), "

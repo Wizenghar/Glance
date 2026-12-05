@@ -1,0 +1,47 @@
+# Her GitHub sürümünde (release) AppImage derler ve sürüme ekler.
+# Elle denemek için: Actions → AppImage → Run workflow (sonuç "artifact" olarak indirilir).
+name: AppImage
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  appimage:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Araçları kur
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq squashfs-tools zsync desktop-file-utils fakeroot patchelf
+
+      - name: appimage-builder indir
+        run: |
+          wget -q https://github.com/AppImageCrafters/appimage-builder/releases/download/v1.1.0/appimage-builder-1.1.0-x86_64.AppImage -O appimage-builder
+          chmod +x appimage-builder
+
+      - name: AppImage derle
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1
+        run: |
+          export VERSION="$(make -s version)"
+          ./appimage-builder --recipe packaging/appimage/AppImageBuilder.yml --skip-test
+          ls -la Glance-*.AppImage*
+
+      - name: Artifact olarak sakla
+        uses: actions/upload-artifact@v4
+        with:
+          name: Glance-AppImage
+          path: Glance-*.AppImage*
+
+      - name: Sürüme ekle
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" Glance-*.AppImage* --clobber

@@ -62,6 +62,16 @@ cd Glance
 
 To uninstall: `./uninstall.sh` (including settings: `./uninstall.sh --hepsi`).
 
+### Packages
+
+- **AppImage:** download `Glance-<version>-x86_64.AppImage` from the
+  [releases page](https://github.com/Wizenghar/Glance/releases), make it executable and run
+  it. It bundles Python and GTK, so nothing else is needed. (Built automatically for each
+  release.)
+- **System-wide install / packagers:** `make install PREFIX=/usr` (data goes to
+  `/usr/share/glance`). Fedora RPM and Debian package recipes are in
+  [`packaging/`](packaging/README.md).
+
 ### Requirements
 
 - Python 3, PyGObject, GTK 3

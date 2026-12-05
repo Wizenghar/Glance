@@ -1,3 +1,6 @@
 __pycache__/
 *.pyc
 *.tmp
+
+# OBS yükleme klasörü (packaging/obs/prepare.sh üretir)
+packaging/obs/out/

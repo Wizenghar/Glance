@@ -1,0 +1,24 @@
+Source: glance
+Section: utils
+Priority: optional
+Maintainer: Wizenghar <64074469+Wizenghar@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.6.2
+Homepage: https://github.com/Wizenghar/Glance
+Rules-Requires-Root: no
+
+Package: glance
+Architecture: all
+Depends: ${misc:Depends},
+ python3,
+ python3-gi,
+ python3-gi-cairo,
+ gir1.2-gtk-3.0,
+ gir1.2-gtklayershell-0.1
+Recommends: gir1.2-ayatanaappindicator3-0.1
+Suggests: konsole
+Description: click-through text overlay for the desktop
+ Glance is a semi-transparent text box that stays on top of every window, in a
+ screen corner like an FPS counter, and lets mouse clicks pass through. It can
+ show app text, a text file, a terminal command's output, a Konsole tab, or live
+ Claude Code / Codex / OpenCode sessions.
