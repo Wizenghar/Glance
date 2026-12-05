@@ -25,6 +25,11 @@ ln -sfn "$DIR/assets/glance-symbolic.svg" "$ICON_DIR/glance-symbolic.svg"
 touch "$HOME/.local/share/icons/hicolor"
 gtk-update-icon-cache -q -t -f "$HOME/.local/share/icons/hicolor" >/dev/null 2>&1 || true
 
+# AppStream tanımı (uygulama mağazaları / Discover için uygulama bilgisi)
+META_DIR="$HOME/.local/share/metainfo"
+mkdir -p "$META_DIR"
+ln -sfn "$DIR/glance.metainfo.xml" "$META_DIR/io.github.wizenghar.Glance.metainfo.xml"
+
 update-desktop-database "$APP_DIR" >/dev/null 2>&1 || true
 kbuildsycoca6 >/dev/null 2>&1 || true
 

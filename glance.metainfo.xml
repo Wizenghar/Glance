@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream tanımı: Discover / GNOME Yazılım / Flathub gibi uygulama mağazaları için -->
+<component type="desktop-application">
+  <id>io.github.wizenghar.Glance</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+
+  <name>Glance</name>
+  <summary>Click-through text overlay for your desktop</summary>
+  <summary xml:lang="tr">Masaüstü için tıklamaları geçiren yazı katmanı</summary>
+
+  <developer id="io.github.wizenghar">
+    <name>Wizenghar</name>
+  </developer>
+
+  <description>
+    <p>
+      Glance is a semi-transparent text box that stays on top of every window, in a
+      screen corner like an FPS counter. Mouse clicks pass straight through it to the
+      window underneath.
+    </p>
+    <p xml:lang="tr">
+      Glance, FPS sayaçları gibi ekranın köşesinde, tüm pencerelerin üstünde duran yarı
+      saydam bir yazı kutusudur. Fare tıklamaları doğrudan alttaki pencereye geçer.
+    </p>
+    <p>It can show:</p>
+    <p xml:lang="tr">Şunları gösterebilir:</p>
+    <ul>
+      <li>Text you type in the app, or send with the glance write command</li>
+      <li xml:lang="tr">Uygulamada yazdığınız ya da glance yaz komutuyla gönderdiğiniz metin</li>
+      <li>A text file, updated every time it is saved</li>
+      <li xml:lang="tr">Her kaydedildiğinde güncellenen bir metin dosyası</li>
+      <li>The output of a terminal command, refreshed at an interval</li>
+      <li xml:lang="tr">Belirli aralıkla yenilenen bir terminal komutunun çıktısı</li>
+      <li>An open Konsole tab, read without typing into the terminal</li>
+      <li xml:lang="tr">Terminale bir şey yazmadan okunan açık bir Konsole sekmesi</li>
+      <li>Live Claude Code, Codex or OpenCode sessions, with a status line, context
+        fill, the other open sessions, and a highlight while the assistant waits for you</li>
+      <li xml:lang="tr">Canlı Claude Code, Codex veya OpenCode oturumları: durum satırı, bağlam
+        doluluğu, açık diğer oturumlar ve asistan sizi beklerken vurgu</li>
+    </ul>
+    <p>
+      Includes a settings window, a tray icon, global shortcuts on KDE Plasma and
+      8 interface languages. Works on KDE Plasma (Wayland), other layer-shell
+      compositors and X11 sessions.
+    </p>
+    <p xml:lang="tr">
+      Ayarlar penceresi, sistem tepsisi simgesi, KDE Plasma'da genel kısayollar ve 8
+      arayüz dili içerir. KDE Plasma (Wayland), diğer layer-shell masaüstleri ve X11
+      oturumlarında çalışır.
+    </p>
+  </description>
+
+  <launchable type="desktop-id">glance.desktop</launchable>
+  <provides>
+    <binary>glance</binary>
+  </provides>
+
+  <categories>
+    <category>Utility</category>
+  </categories>
+  <keywords>
+    <keyword>overlay</keyword>
+    <keyword>on-screen display</keyword>
+    <keyword>terminal</keyword>
+    <keyword>claude</keyword>
+    <keyword>codex</keyword>
+    <keyword>opencode</keyword>
+    <keyword xml:lang="tr">ekran</keyword>
+    <keyword xml:lang="tr">yazı</keyword>
+  </keywords>
+
+  <url type="homepage">https://github.com/Wizenghar/Glance</url>
+  <url type="bugtracker">https://github.com/Wizenghar/Glance/issues</url>
+  <url type="vcs-browser">https://github.com/Wizenghar/Glance</url>
+
+  <screenshots>
+    <screenshot type="default">
+      <caption>A Claude Code session shown in the top-right corner</caption>
+      <caption xml:lang="tr">Sağ üst köşede gösterilen bir Claude Code oturumu</caption>
+      <image>https://raw.githubusercontent.com/Wizenghar/Glance/main/docs/screenshots/overlay-en.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Settings: position and appearance</caption>
+      <caption xml:lang="tr">Ayarlar: konum ve görünüm</caption>
+      <image>https://raw.githubusercontent.com/Wizenghar/Glance/main/docs/screenshots/settings-general-en.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Settings: choosing what to show</caption>
+      <caption xml:lang="tr">Ayarlar: ne gösterileceğini seçme</caption>
+      <image>https://raw.githubusercontent.com/Wizenghar/Glance/main/docs/screenshots/settings-source-en.png</image>
+    </screenshot>
+  </screenshots>
+
+  <requires>
+    <display_length compare="ge">768</display_length>
+  </requires>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+
+  <content_rating type="oars-1.1"/>
+
+  <releases>
+    <release version="1.1.0" date="2026-12-04">
+      <description>
+        <p>Editable command list, version information, a settings window that fits its
+          content, and more accurate detection of open AI sessions.</p>
+      </description>
+      <url type="details">https://github.com/Wizenghar/Glance/releases/tag/v1.1.0</url>
+    </release>
+    <release version="1.0.0" date="2026-12-04">
+      <description>
+        <p>First release.</p>
+      </description>
+      <url type="details">https://github.com/Wizenghar/Glance/releases/tag/v1.0.0</url>
+    </release>
+  </releases>
+</component>

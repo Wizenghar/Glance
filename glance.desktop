@@ -1,11 +1,14 @@
 [Desktop Entry]
 Type=Application
 Name=Glance
-GenericName=Ekran Overlay'i
-Comment=Terminal, yapay zeka oturumu veya dosya içeriğini ekranın üstünde gösterir
+GenericName=Screen Overlay
+GenericName[tr]=Ekran Overlay'i
+Comment=Shows a terminal, an AI session or a file on top of your screen
+Comment[tr]=Terminal, yapay zeka oturumu veya dosya içeriğini ekranın üstünde gösterir
 Exec=@BIN@ ayarlar
 Icon=glance
 Terminal=false
 Categories=Utility;
-Keywords=overlay;ekran;yazı;fps;terminal;claude;codex;opencode;glance;
+Keywords=overlay;screen;text;fps;terminal;claude;codex;opencode;glance;
+Keywords[tr]=overlay;ekran;yazı;fps;terminal;claude;codex;opencode;glance;
 StartupWMClass=glance

@@ -57,7 +57,8 @@ cd Glance
 
 - `~/.local/bin/glance` becomes a symlink to the `glance` script in this folder, so
   changes to the project take effect immediately (just restart Glance).
-- A **Glance** entry is added to the application menu.
+- A **Glance** entry is added to the application menu, along with AppStream metadata
+  (`glance.metainfo.xml`, app ID `io.github.wizenghar.Glance`) for software centers.
 
 To uninstall: `./uninstall.sh` (including settings: `./uninstall.sh --hepsi`).
 

@@ -55,7 +55,8 @@ gelir: ya bir izin sorusu ya da uzun süren bir komut.
 
 - `~/.local/bin/glance` bu klasördeki `glance` dosyasına bağlanır; projede yapılan
   değişiklikler hemen geçerli olur (çalışan Glance'i yeniden başlatmak yeterli).
-- Uygulama menüsüne **Glance** kısayolu eklenir.
+- Uygulama menüsüne **Glance** kısayolu eklenir; yazılım merkezleri için AppStream
+  tanımı da kurulur (`glance.metainfo.xml`, uygulama kimliği `io.github.wizenghar.Glance`).
 
 Kaldırmak için `./uninstall.sh` (ayarlarla birlikte: `./uninstall.sh --hepsi`).
 
